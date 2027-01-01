@@ -1,0 +1,1659 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="FinPlanner" />
+  <title>Master Financial Planner (INR ₹)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+              900: '#312e81',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button { opacity: 0.4; }
+    .card { @apply bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm transition-colors; }
+    .input-cell { @apply w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-sm font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition; }
+    .btn-primary { @apply bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl px-4 py-2 text-sm shadow-sm transition active:scale-95 flex items-center justify-center gap-1.5; }
+    .btn-secondary { @apply bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-semibold rounded-xl px-3.5 py-2 text-sm transition active:scale-95 flex items-center justify-center gap-1.5; }
+    @media (max-width: 768px) {
+      .safe-bottom { padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
+      .mobile-nav { padding-bottom: env(safe-area-inset-bottom); }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 min-h-screen transition-colors duration-200">
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed top-4 right-4 z-[100] hidden max-w-sm bg-slate-900 dark:bg-white text-white dark:text-slate-900 px-4 py-3 rounded-xl shadow-xl text-sm font-medium flex items-center gap-2 border border-slate-700 dark:border-slate-200">
+    <span id="toast-icon">✅</span>
+    <span id="toast-msg">Saved</span>
+  </div>
+
+  <!-- Modal for New Month -->
+  <div id="newMonthModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+      <h3 class="text-lg font-bold mb-1">Create New Monthly Snapshot</h3>
+      <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Clones all current asset balances, cash flows, and goals from <span id="cloneFromLabel" class="font-semibold text-indigo-600 dark:text-indigo-400"></span> into a new month so you only update what changed.</p>
+      <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Select Month (YYYY-MM)</label>
+      <input type="month" id="newMonthInput" class="input-cell mb-4 text-base py-2.5" />
+      <div class="flex items-center justify-end gap-2">
+        <button onclick="closeNewMonthModal()" class="btn-secondary">Cancel</button>
+        <button onclick="confirmNewMonth()" class="btn-primary">Create Snapshot</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal for Confirmation -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-sm w-full p-6 shadow-2xl">
+      <h3 id="confirmTitle" class="text-lg font-bold mb-2">Confirm Action</h3>
+      <p id="confirmDesc" class="text-sm text-slate-500 dark:text-slate-400 mb-5"></p>
+      <div class="flex items-center justify-end gap-2">
+        <button onclick="closeConfirmModal()" class="btn-secondary">Cancel</button>
+        <button id="confirmBtn" class="bg-rose-600 hover:bg-rose-700 text-white font-semibold rounded-xl px-4 py-2 text-sm transition">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Warning Modal for Clear All Data -->
+  <div id="clearDataModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900/60 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+      <div class="flex items-center gap-3 mb-3">
+        <div class="w-10 h-10 rounded-full bg-rose-100 dark:bg-rose-900/40 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+        </div>
+        <h3 class="text-lg font-bold text-slate-900 dark:text-slate-100">Clear All Data?</h3>
+      </div>
+      <p class="text-sm text-slate-600 dark:text-slate-400 mb-3">
+        This action will permanently erase all current entries, financial goals, asset details, and saved monthly historical snapshots from your browser (<code class="text-xs px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800">localStorage</code>).
+      </p>
+      <div class="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/50 rounded-xl p-3 mb-5 flex items-center justify-between gap-2">
+        <span class="text-xs font-medium text-amber-800 dark:text-amber-300">We strongly recommend exporting a backup first.</span>
+        <button onclick="exportJSON()" class="text-xs font-bold text-amber-900 dark:text-amber-200 underline whitespace-nowrap hover:opacity-80">Export JSON</button>
+      </div>
+      <div class="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2">
+        <button onclick="closeClearDataModal()" class="btn-secondary">Cancel</button>
+        <button onclick="confirmClearAllData()" class="bg-rose-600 hover:bg-rose-700 text-white font-semibold rounded-xl px-4 py-2 text-sm shadow-sm transition active:scale-95 flex items-center justify-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+          Yes, Clear All Data
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-40 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
+      <!-- Brand & Status Badges -->
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center font-extrabold text-lg shadow-sm shrink-0">₹</div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-extrabold tracking-tight truncate">Master Financial Planner</h1>
+          <div class="flex items-center gap-1.5">
+            <span id="dataSourceBadge" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">Loading...</span>
+            <span id="unsavedBadge" class="hidden text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300">Unsaved</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Month Selector & Actions -->
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <select id="monthSelector" onchange="switchMonth(this.value)" class="bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-bold rounded-xl px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"></select>
+        <button onclick="openNewMonthModal()" title="Create New Month Snapshot" class="btn-primary px-2.5 sm:px-3 py-2 text-xs sm:text-sm">
+          <span>+</span><span class="hidden sm:inline">Month</span>
+        </button>
+        <button onclick="exportJSON()" title="Download financial_data.json for GitHub" class="hidden md:flex btn-secondary text-xs py-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
+          Export JSON
+        </button>
+        <button onclick="openClearDataModal()" title="Clear all local data" class="hidden md:flex bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800/60 font-semibold rounded-xl px-3 py-2 text-xs transition active:scale-95 items-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+          Clear All Data
+        </button>
+        <button onclick="toggleTheme()" title="Toggle Light/Dark Mode" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition">
+          <svg id="themeIconSun" class="w-4 h-4 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M4.22 4.22l1.42 1.42m12.72 12.72l1.42 1.42M1 12h2m18 0h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+          <svg id="themeIconMoon" class="w-4 h-4 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Desktop Navigation Tabs -->
+    <nav class="hidden md:block border-t border-slate-100 dark:border-slate-800/80 bg-white dark:bg-slate-900">
+      <div class="max-w-7xl mx-auto px-6 flex items-center gap-1 overflow-x-auto no-scrollbar" id="desktopNav"></div>
+    </nav>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 safe-bottom">
+    <div id="tab-overview" class="tab-content space-y-6"></div>
+    <div id="tab-networth" class="tab-content hidden space-y-6"></div>
+    <div id="tab-cashflow" class="tab-content hidden space-y-6"></div>
+    <div id="tab-fire" class="tab-content hidden space-y-6"></div>
+    <div id="tab-goals" class="tab-content hidden space-y-6"></div>
+    <div id="tab-settings" class="tab-content hidden space-y-6"></div>
+  </main>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 mobile-nav">
+    <div class="grid grid-cols-6 h-16" id="mobileNav"></div>
+  </nav>
+
+  <!-- Hidden File Input for JSON Import -->
+  <input type="file" id="jsonFileInput" accept=".json,application/json" class="hidden" onchange="handleImportJSON(event)" />
+
+  <script>
+    // =========================================================================
+    // 1. DEFAULT DATA (Matching Excel Workbook + 2 Historical Months)
+    // =========================================================================
+    const DEFAULT_DATA = {
+      version: "1.0",
+      lastUpdated: "2026-12-31",
+      activeMonth: "2026-12",
+      assumptions: {
+        returns: {
+          domesticEquity: 0.12,
+          usEquity: 0.12,
+          debt: 0.06,
+          gold: 0.06,
+          crypto: 0.20,
+          realEstate: 0.10
+        },
+        allocation: {
+          shortTerm:  { domesticEquity: 0.00, usEquity: 0.00, debt: 1.00, gold: 0.00, crypto: 0.00, realEstate: 0.00 },
+          mediumTerm: { domesticEquity: 0.40, usEquity: 0.00, debt: 0.50, gold: 0.10, crypto: 0.00, realEstate: 0.00 },
+          longTerm:   { domesticEquity: 0.60, usEquity: 0.10, debt: 0.15, gold: 0.05, crypto: 0.05, realEstate: 0.05 }
+        }
+      },
+      fireConfig: {
+        desiredMonthlyExpenses: 100000,
+        currentAge: 31,
+        retirementAge: 60,
+        inflation: 0.05,
+        coastFireAge: 40
+      },
+      snapshots: {
+        "2026-10": {
+          cashFlow: {
+            inflows: { salary: 150000, business: 0, rental: 0, others: 0 },
+            outflows: { expenses: 55000, compulsoryInvestments: 20000, emis: 15000, insurance: 5000, others: 0 }
+          },
+          assets: {
+            realEstate: { home: 0, otherRealEstate: 8000000, reits: 0 },
+            domesticEquity: {
+              stocks: { largecap: 12000, midcap: 25000, smallcap: 45000 },
+              mutualFunds: { largecap: 118000, midcap: 38000, smallcap: 62000, cash: 20000 }
+            },
+            usEquity: { sp500: 130000, otherEtfs: 0, mutualFunds: 0 },
+            debt: {
+              liquid: [
+                { name: "Cash", value: 18000 },
+                { name: "UTI Liquid fund", value: 45000 },
+                { name: "ICICI savings", value: 25000 },
+                { name: "HDFC savings", value: 15000 },
+                { name: "IDFC Cash fund", value: 55000 }
+              ],
+              fd: [
+                { name: "Canara Bank", value: 300000 },
+                { name: "ICICI Bank", value: 200000 }
+              ],
+              debtFunds: [
+                { name: "HDFC Corporate Bond Fund", value: 95000 },
+                { name: "Kotak Corporate bond fund", value: 110000 }
+              ],
+              govt: [
+                { name: "EPF", value: 225000 },
+                { name: "VPF", value: 0 },
+                { name: "PPF", value: 0 },
+                { name: "NPS", value: 0 },
+                { name: "SSY", value: 0 },
+                { name: "SCSS", value: 0 }
+              ]
+            },
+            gold: { jewellery: 950000, sgb: 0, etf: 0 },
+            crypto: 8000,
+            misc: { ulips: 0 }
+          },
+          liabilities: 430000,
+          goals: [
+            { id: "g1", priority: 1, name: "Emergency Fund", years: 0.5, amountToday: 600000, existing: 158000, inflation: 0.05 },
+            { id: "g2", priority: 2, name: "Car Upgrade", years: 4, amountToday: 1000000, existing: 100000, inflation: 0.06 },
+            { id: "g3", priority: 3, name: "Home Down Payment", years: 5, amountToday: 2500000, existing: 300000, inflation: 0.07 },
+            { id: "g4", priority: 4, name: "Child Higher Education", years: 15, amountToday: 3000000, existing: 200000, inflation: 0.08 },
+            { id: "g5", priority: 5, name: "Retirement Corpus", years: 29, amountToday: 30000000, existing: 800000, inflation: 0.05 }
+          ]
+        },
+        "2026-11": {
+          cashFlow: {
+            inflows: { salary: 150000, business: 10000, rental: 0, others: 0 },
+            outflows: { expenses: 52000, compulsoryInvestments: 20000, emis: 15000, insurance: 5000, others: 2000 }
+          },
+          assets: {
+            realEstate: { home: 0, otherRealEstate: 8000000, reits: 0 },
+            domesticEquity: {
+              stocks: { largecap: 13500, midcap: 28000, smallcap: 50000 },
+              mutualFunds: { largecap: 124500, midcap: 40100, smallcap: 66800, cash: 22000 }
+            },
+            usEquity: { sp500: 140000, otherEtfs: 0, mutualFunds: 0 },
+            debt: {
+              liquid: [
+                { name: "Cash", value: 19000 },
+                { name: "UTI Liquid fund", value: 48000 },
+                { name: "ICICI savings", value: 28000 },
+                { name: "HDFC savings", value: 18000 },
+                { name: "IDFC Cash fund", value: 58000 }
+              ],
+              fd: [
+                { name: "Canara Bank", value: 300000 },
+                { name: "ICICI Bank", value: 200000 }
+              ],
+              debtFunds: [
+                { name: "HDFC Corporate Bond Fund", value: 98000 },
+                { name: "Kotak Corporate bond fund", value: 115000 }
+              ],
+              govt: [
+                { name: "EPF", value: 238000 },
+                { name: "VPF", value: 0 },
+                { name: "PPF", value: 0 },
+                { name: "NPS", value: 0 },
+                { name: "SSY", value: 0 },
+                { name: "SCSS", value: 0 }
+              ]
+            },
+            gold: { jewellery: 980000, sgb: 0, etf: 0 },
+            crypto: 9000,
+            misc: { ulips: 0 }
+          },
+          liabilities: 415000,
+          goals: [
+            { id: "g1", priority: 1, name: "Emergency Fund", years: 0.5, amountToday: 600000, existing: 171000, inflation: 0.05 },
+            { id: "g2", priority: 2, name: "Car Upgrade", years: 4, amountToday: 1000000, existing: 120000, inflation: 0.06 },
+            { id: "g3", priority: 3, name: "Home Down Payment", years: 5, amountToday: 2500000, existing: 325000, inflation: 0.07 },
+            { id: "g4", priority: 4, name: "Child Higher Education", years: 15, amountToday: 3000000, existing: 215000, inflation: 0.08 },
+            { id: "g5", priority: 5, name: "Retirement Corpus", years: 29, amountToday: 30000000, existing: 850000, inflation: 0.05 }
+          ]
+        },
+        "2026-12": {
+          cashFlow: {
+            inflows: { salary: 155000, business: 15000, rental: 0, others: 5000 },
+            outflows: { expenses: 50000, compulsoryInvestments: 20000, emis: 15000, insurance: 5000, others: 0 }
+          },
+          assets: {
+            realEstate: { home: 0, otherRealEstate: 8000000, reits: 0 },
+            domesticEquity: {
+              stocks: { largecap: 15000, midcap: 30000, smallcap: 55000 },
+              mutualFunds: { largecap: 131940, midcap: 42395, smallcap: 71510, cash: 24205 }
+            },
+            usEquity: { sp500: 150000, otherEtfs: 0, mutualFunds: 0 },
+            debt: {
+              liquid: [
+                { name: "Cash", value: 20000 },
+                { name: "UTI Liquid fund", value: 50000 },
+                { name: "ICICI savings", value: 30000 },
+                { name: "HDFC savings", value: 20000 },
+                { name: "IDFC Cash fund", value: 60000 }
+              ],
+              fd: [
+                { name: "Canara Bank", value: 300000 },
+                { name: "ICICI Bank", value: 200000 }
+              ],
+              debtFunds: [
+                { name: "HDFC Corporate Bond Fund", value: 100000 },
+                { name: "Kotak Corporate bond fund", value: 120000 }
+              ],
+              govt: [
+                { name: "EPF", value: 250000 },
+                { name: "VPF", value: 0 },
+                { name: "PPF", value: 0 },
+                { name: "NPS", value: 0 },
+                { name: "SSY", value: 0 },
+                { name: "SCSS", value: 0 }
+              ]
+            },
+            gold: { jewellery: 1000000, sgb: 0, etf: 0 },
+            crypto: 10000,
+            misc: { ulips: 0 }
+          },
+          liabilities: 400000,
+          goals: [
+            { id: "g1", priority: 1, name: "Emergency Fund", years: 0.5, amountToday: 600000, existing: 180000, inflation: 0.05 },
+            { id: "g2", priority: 2, name: "Car Upgrade", years: 4, amountToday: 1000000, existing: 140000, inflation: 0.06 },
+            { id: "g3", priority: 3, name: "Home Down Payment", years: 5, amountToday: 2500000, existing: 350000, inflation: 0.07 },
+            { id: "g4", priority: 4, name: "Child Higher Education", years: 15, amountToday: 3000000, existing: 230000, inflation: 0.08 },
+            { id: "g5", priority: 5, name: "Retirement Corpus", years: 29, amountToday: 30000000, existing: 900000, inflation: 0.05 }
+          ]
+        }
+      }
+    };
+
+    const STORAGE_KEY = 'master_financial_planner_v1';
+    const ASSET_KEYS = ['domesticEquity', 'usEquity', 'debt', 'gold', 'crypto', 'realEstate'];
+    const ASSET_LABELS = {
+      domesticEquity: 'Domestic Equity',
+      usEquity: 'US Equity',
+      debt: 'Debt',
+      gold: 'Gold',
+      crypto: 'Crypto',
+      realEstate: 'Real Estate / REITs'
+    };
+    const ASSET_COLORS = {
+      domesticEquity: '#6366f1',
+      usEquity: '#06b6d4',
+      debt: '#10b981',
+      gold: '#f59e0b',
+      crypto: '#a855f7',
+      realEstate: '#f43f5e'
+    };
+
+    const TABS = [
+      { id: 'overview', label: 'Overview', short: 'Home', icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>' },
+      { id: 'networth', label: 'Net Worth & Assets', short: 'Assets', icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>' },
+      { id: 'cashflow', label: 'Cash Flows', short: 'Cash', icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/>' },
+      { id: 'fire', label: 'FIRE Calculator', short: 'FIRE', icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M17.657 18.657A8 8 0 016.343 7.343S7 9 9 10c0-2 .5-5 2.986-7C14 5 16.09 5.777 17.656 7.343A7.975 7.975 0 0120 13a7.975 7.975 0 01-2.343 5.657z"/>' },
+      { id: 'goals', label: 'Financial Goals', short: 'Goals', icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>' },
+      { id: 'settings', label: 'Assumptions & Data', short: 'Sync', icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/>' }
+    ];
+
+    let appData = null;
+    let activeTab = 'overview';
+    let charts = {};
+    let compactNumbers = true;
+
+    // =========================================================================
+    // 2. FORMATTING & MATH UTILITIES
+    // =========================================================================
+    const safeNum = (v) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? n : 0;
+    };
+
+    const fmtINR = (val, forceFull = false) => {
+      const n = safeNum(val);
+      const sign = n < 0 ? '-' : '';
+      const abs = Math.abs(n);
+      if (!forceFull && compactNumbers) {
+        if (abs >= 1e7) return `${sign}₹${(abs / 1e7).toFixed(2)} Cr`;
+        if (abs >= 1e5) return `${sign}₹${(abs / 1e5).toFixed(2)} L`;
+      }
+      return `${sign}₹${Math.round(abs).toLocaleString('en-IN')}`;
+    };
+
+    const fmtPct = (val, decimals = 1) => `${(safeNum(val) * 100).toFixed(decimals)}%`;
+
+    const fmtMonthLabel = (ym) => {
+      if (!ym || !ym.includes('-')) return ym;
+      const [y, m] = ym.split('-');
+      const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+      return `${months[parseInt(m, 10) - 1] || m} ${y}`;
+    };
+
+    const getSortedMonths = () => Object.keys(appData.snapshots).sort();
+    const getActiveSnap = () => appData.snapshots[appData.activeMonth];
+
+    function calcEffectiveReturn(term) {
+      const r = appData.assumptions.returns;
+      const a = appData.assumptions.allocation[term];
+      return ASSET_KEYS.reduce((sum, k) => sum + safeNum(r[k]) * safeNum(a[k]), 0);
+    }
+
+    function calcSnapshotMetrics(snap) {
+      const a = snap.assets;
+      const realEstateHome = safeNum(a.realEstate.home);
+      const realEstateOther = safeNum(a.realEstate.otherRealEstate);
+      const reits = safeNum(a.realEstate.reits);
+      const totalRealEstate = realEstateHome + realEstateOther + reits;
+
+      const stocksTotal = safeNum(a.domesticEquity.stocks.largecap) + safeNum(a.domesticEquity.stocks.midcap) + safeNum(a.domesticEquity.stocks.smallcap);
+      const mfTotal = safeNum(a.domesticEquity.mutualFunds.largecap) + safeNum(a.domesticEquity.mutualFunds.midcap) + safeNum(a.domesticEquity.mutualFunds.smallcap) + safeNum(a.domesticEquity.mutualFunds.cash);
+      const totalDomesticEquity = stocksTotal + mfTotal;
+
+      const totalUsEquity = safeNum(a.usEquity.sp500) + safeNum(a.usEquity.otherEtfs) + safeNum(a.usEquity.mutualFunds);
+
+      const sumArr = (arr) => (arr || []).reduce((s, x) => s + safeNum(x.value), 0);
+      const debtLiquid = sumArr(a.debt.liquid);
+      const debtFD = sumArr(a.debt.fd);
+      const debtFunds = sumArr(a.debt.debtFunds);
+      const debtGovt = sumArr(a.debt.govt);
+      const totalDebt = debtLiquid + debtFD + debtFunds + debtGovt;
+
+      const goldJewellery = safeNum(a.gold.jewellery);
+      const goldSgb = safeNum(a.gold.sgb);
+      const goldEtf = safeNum(a.gold.etf);
+      const totalGold = goldJewellery + goldSgb + goldEtf;
+
+      const totalCrypto = safeNum(a.crypto);
+      const totalMisc = safeNum(a.misc?.ulips);
+
+      const totalAssets = totalRealEstate + totalDomesticEquity + totalUsEquity + totalDebt + totalGold + totalCrypto + totalMisc;
+      const liabilities = safeNum(snap.liabilities);
+      const netWorth = totalAssets - liabilities;
+
+      const liquidAssets = totalDomesticEquity + totalUsEquity + debtLiquid + debtFD + debtFunds + goldEtf + totalCrypto + reits;
+      const illiquidAssets = realEstateHome + realEstateOther + debtGovt + goldJewellery + goldSgb + totalMisc;
+
+      const cf = snap.cashFlow;
+      const totalInflow = safeNum(cf.inflows.salary) + safeNum(cf.inflows.business) + safeNum(cf.inflows.rental) + safeNum(cf.inflows.others);
+      const totalOutflow = safeNum(cf.outflows.expenses) + safeNum(cf.outflows.compulsoryInvestments) + safeNum(cf.outflows.emis) + safeNum(cf.outflows.insurance) + safeNum(cf.outflows.others);
+      const surplus = totalInflow - totalOutflow;
+      const savingsRate = totalInflow > 0 ? (surplus + safeNum(cf.outflows.compulsoryInvestments)) / totalInflow : 0;
+
+      return {
+        totalRealEstate, reits, totalDomesticEquity, stocksTotal, mfTotal, totalUsEquity,
+        totalDebt, debtLiquid, debtFD, debtFunds, debtGovt,
+        totalGold, goldJewellery, goldSgb, goldEtf,
+        totalCrypto, totalMisc, totalAssets, liabilities, netWorth,
+        liquidAssets, illiquidAssets,
+        totalInflow, totalOutflow, surplus, savingsRate,
+        byClass: {
+          domesticEquity: totalDomesticEquity,
+          usEquity: totalUsEquity,
+          debt: totalDebt,
+          gold: totalGold,
+          crypto: totalCrypto,
+          realEstate: totalRealEstate
+        }
+      };
+    }
+
+    function calcGoalDetails(g) {
+      const yrs = Math.max(0.1, safeNum(g.years));
+      const term = yrs < 3 ? 'shortTerm' : yrs < 6 ? 'mediumTerm' : 'longTerm';
+      const termLabel = term === 'shortTerm' ? 'Short Term' : term === 'mediumTerm' ? 'Medium Term' : 'Long Term';
+      const effReturn = calcEffectiveReturn(term);
+      const inf = safeNum(g.inflation);
+      const fvNeeded = safeNum(g.amountToday) * Math.pow(1 + inf, yrs);
+      const fvExisting = safeNum(g.existing) * Math.pow(1 + effReturn, yrs);
+      const shortfall = Math.max(0, fvNeeded - fvExisting);
+      const rMonthly = effReturn / 12;
+      const nMonths = Math.max(1, Math.round(yrs * 12));
+      let sip = 0;
+      if (shortfall > 0) {
+        if (rMonthly > 0) {
+          sip = shortfall * rMonthly / (Math.pow(1 + rMonthly, nMonths) - 1);
+        } else {
+          sip = shortfall / nMonths;
+        }
+      }
+      const alloc = appData.assumptions.allocation[term];
+      const sipAlloc = {};
+      ASSET_KEYS.forEach(k => sipAlloc[k] = sip * safeNum(alloc[k]));
+      return { term, termLabel, effReturn, fvNeeded, fvExisting, shortfall, sip, sipAlloc };
+    }
+
+    function calcFireMetrics() {
+      const fc = appData.fireConfig;
+      const expMonthlyToday = safeNum(fc.desiredMonthlyExpenses);
+      const expYearlyToday = expMonthlyToday * 12;
+      const yrsToRetire = Math.max(0, safeNum(fc.retirementAge) - safeNum(fc.currentAge));
+      const inf = safeNum(fc.inflation);
+      const expYearlyAtRetire = expYearlyToday * Math.pow(1 + inf, yrsToRetire);
+      const leanFire = expYearlyAtRetire * 20;
+      const regularFire = expYearlyAtRetire * 25;
+      const fatFire = expYearlyAtRetire * 50;
+      const ltReturn = calcEffectiveReturn('longTerm');
+      const yrsFromCoastToRetire = Math.max(0, safeNum(fc.retirementAge) - safeNum(fc.coastFireAge));
+      const coastFire = regularFire / Math.pow(1 + ltReturn, yrsFromCoastToRetire);
+      return { expYearlyToday, yrsToRetire, expYearlyAtRetire, leanFire, regularFire, fatFire, coastFire, ltReturn, yrsFromCoastToRetire };
+    }
+
+    // =========================================================================
+    // 3. DATA PERSISTENCE & GITHUB JSON SYNC
+    // =========================================================================
+    async function initApp() {
+      // Theme
+      if (localStorage.getItem('mfp_theme') === 'dark' || (!localStorage.getItem('mfp_theme') && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.classList.add('dark');
+      }
+
+      const sourceBadge = document.getElementById('dataSourceBadge');
+      try {
+        const res = await fetch('./financial_data.json', { cache: 'no-store' });
+        if (res.ok) {
+          const json = await res.json();
+          if (json && json.snapshots && Object.keys(json.snapshots).length > 0) {
+            appData = json;
+            sourceBadge.textContent = 'GitHub JSON';
+            sourceBadge.className = 'text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300';
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+            renderAll();
+            return;
+          }
+        }
+      } catch (e) {
+        // Expected when running locally or before financial_data.json is hosted
+      }
+
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        try {
+          appData = JSON.parse(saved);
+          sourceBadge.textContent = 'LocalStorage';
+        } catch (e) {
+          appData = JSON.parse(JSON.stringify(DEFAULT_DATA));
+          sourceBadge.textContent = 'Sample Data';
+        }
+      } else {
+        appData = JSON.parse(JSON.stringify(DEFAULT_DATA));
+        sourceBadge.textContent = 'Sample Data';
+      }
+      renderAll();
+    }
+
+    function saveData() {
+      appData.lastUpdated = new Date().toISOString().split('T')[0];
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+      document.getElementById('unsavedBadge').classList.remove('hidden');
+    }
+
+    function exportJSON() {
+      const dataStr = JSON.stringify(appData, null, 2);
+      const blob = new Blob([dataStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'financial_data.json';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      document.getElementById('unsavedBadge').classList.add('hidden');
+      showToast('Exported financial_data.json! Upload it to your GitHub repo.');
+    }
+
+    function triggerImportJSON() {
+      document.getElementById('jsonFileInput').click();
+    }
+
+    function handleImportJSON(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!parsed.snapshots || typeof parsed.snapshots !== 'object') {
+            throw new Error('Invalid format');
+          }
+          appData = parsed;
+          if (!appData.snapshots[appData.activeMonth]) {
+            appData.activeMonth = getSortedMonths().slice(-1)[0];
+          }
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+          document.getElementById('unsavedBadge').classList.add('hidden');
+          document.getElementById('dataSourceBadge').textContent = 'Imported JSON';
+          renderAll();
+          showToast('JSON data imported successfully!');
+        } catch (err) {
+          showToast('Invalid JSON file format.', '❌');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    function copyJSONToClipboard() {
+      const textarea = document.createElement('textarea');
+      textarea.value = JSON.stringify(appData, null, 2);
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      showToast('Copied full JSON to clipboard!');
+    }
+
+    // =========================================================================
+    // 4. UI HELPERS (Theme, Toast, Modals, Navigation)
+    // =========================================================================
+    function toggleTheme() {
+      document.documentElement.classList.toggle('dark');
+      const isDark = document.documentElement.classList.contains('dark');
+      localStorage.setItem('mfp_theme', isDark ? 'dark' : 'light');
+      renderActiveTabCharts();
+    }
+
+    let toastTimer;
+    function showToast(msg, icon = '✅') {
+      const t = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      document.getElementById('toast-icon').textContent = icon;
+      t.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.add('hidden'), 3200);
+    }
+
+    function switchTab(id) {
+      activeTab = id;
+      document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+      document.getElementById(`tab-${id}`).classList.remove('hidden');
+      renderNav();
+      renderTab(id);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function switchMonth(ym) {
+      appData.activeMonth = ym;
+      saveData();
+      renderAll();
+    }
+
+    function openNewMonthModal() {
+      document.getElementById('cloneFromLabel').textContent = fmtMonthLabel(appData.activeMonth);
+      const [y, m] = appData.activeMonth.split('-').map(Number);
+      const nextDate = new Date(y, m, 1);
+      const nextStr = `${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, '0')}`;
+      document.getElementById('newMonthInput').value = nextStr;
+      document.getElementById('newMonthModal').classList.remove('hidden');
+    }
+
+    function closeNewMonthModal() {
+      document.getElementById('newMonthModal').classList.add('hidden');
+    }
+
+    function confirmNewMonth() {
+      const ym = document.getElementById('newMonthInput').value;
+      if (!ym) return showToast('Please pick a valid month.', '⚠️');
+      if (appData.snapshots[ym]) return showToast('That month already exists!', '⚠️');
+      appData.snapshots[ym] = JSON.parse(JSON.stringify(getActiveSnap()));
+      appData.activeMonth = ym;
+      saveData();
+      closeNewMonthModal();
+      renderAll();
+      showToast(`Created snapshot for ${fmtMonthLabel(ym)}`);
+    }
+
+    let pendingConfirmAction = null;
+    function openConfirmModal(title, desc, actionFn) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmDesc').textContent = desc;
+      pendingConfirmAction = actionFn;
+      document.getElementById('confirmModal').classList.remove('hidden');
+      document.getElementById('confirmBtn').onclick = () => {
+        if (pendingConfirmAction) pendingConfirmAction();
+        closeConfirmModal();
+      };
+    }
+
+    function closeConfirmModal() {
+      document.getElementById('confirmModal').classList.add('hidden');
+      pendingConfirmAction = null;
+    }
+
+    function openClearDataModal() {
+      document.getElementById('clearDataModal').classList.remove('hidden');
+    }
+
+    function closeClearDataModal() {
+      document.getElementById('clearDataModal').classList.add('hidden');
+    }
+
+    function createEmptySnapshot() {
+      return {
+        cashFlow: {
+          inflows: { salary: 0, business: 0, rental: 0, others: 0 },
+          outflows: { expenses: 0, compulsoryInvestments: 0, emis: 0, insurance: 0, others: 0 }
+        },
+        assets: {
+          realEstate: { home: 0, otherRealEstate: 0, reits: 0 },
+          domesticEquity: {
+            stocks: { largecap: 0, midcap: 0, smallcap: 0 },
+            mutualFunds: { largecap: 0, midcap: 0, smallcap: 0, cash: 0 }
+          },
+          usEquity: { sp500: 0, otherEtfs: 0, mutualFunds: 0 },
+          debt: { liquid: [], fd: [], debtFunds: [], govt: [] },
+          gold: { jewellery: 0, sgb: 0, etf: 0 },
+          crypto: 0,
+          misc: { ulips: 0 }
+        },
+        liabilities: 0,
+        goals: []
+      };
+    }
+
+    function confirmClearAllData() {
+      localStorage.removeItem(STORAGE_KEY);
+      const now = new Date();
+      const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      appData = {
+        version: "1.0",
+        lastUpdated: now.toISOString().split('T')[0],
+        activeMonth: ym,
+        assumptions: JSON.parse(JSON.stringify(DEFAULT_DATA.assumptions)),
+        fireConfig: {
+          desiredMonthlyExpenses: 0,
+          currentAge: 30,
+          retirementAge: 60,
+          inflation: 0.05,
+          coastFireAge: 40
+        },
+        snapshots: {
+          [ym]: createEmptySnapshot()
+        }
+      };
+      document.getElementById('unsavedBadge').classList.add('hidden');
+      const badge = document.getElementById('dataSourceBadge');
+      badge.textContent = 'Clean Slate';
+      badge.className = 'text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400';
+      closeClearDataModal();
+      renderAll();
+      showToast('All data has been cleared. Ready for fresh entry!', '🗑️');
+    }
+
+    function deleteMonth(ym) {
+      const months = getSortedMonths();
+      if (months.length <= 1) return showToast('Cannot delete the only remaining month.', '⚠️');
+      openConfirmModal(
+        `Delete ${fmtMonthLabel(ym)}?`,
+        'This monthly snapshot will be permanently removed from your local data.',
+        () => {
+          delete appData.snapshots[ym];
+          if (appData.activeMonth === ym) appData.activeMonth = getSortedMonths().slice(-1)[0];
+          saveData();
+          renderAll();
+          showToast(`Deleted ${fmtMonthLabel(ym)}`);
+        }
+      );
+    }
+
+    function destroyChart(key) {
+      if (charts[key]) {
+        charts[key].destroy();
+        delete charts[key];
+      }
+    }
+
+    // =========================================================================
+    // 5. RENDERING ENGINE
+    // =========================================================================
+    function renderNav() {
+      const dNav = document.getElementById('desktopNav');
+      dNav.innerHTML = TABS.map(t => `
+        <button onclick="switchTab('${t.id}')" class="flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 transition whitespace-nowrap ${
+          activeTab === t.id
+            ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400'
+            : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+        }">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">${t.icon}</svg>
+          ${t.label}
+        </button>
+      `).join('');
+
+      const mNav = document.getElementById('mobileNav');
+      mNav.innerHTML = TABS.map(t => `
+        <button onclick="switchTab('${t.id}')" class="flex flex-col items-center justify-center gap-1 transition ${
+          activeTab === t.id ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 dark:text-slate-400'
+        }">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="${activeTab === t.id ? '2.5' : '1.8'}" viewBox="0 0 24 24">${t.icon}</svg>
+          <span class="text-[10px] font-semibold">${t.short}</span>
+        </button>
+      `).join('');
+    }
+
+    function renderMonthSelector() {
+      const sel = document.getElementById('monthSelector');
+      const months = getSortedMonths().reverse();
+      sel.innerHTML = months.map(m => `<option value="${m}" ${m === appData.activeMonth ? 'selected' : ''}>${fmtMonthLabel(m)}</option>`).join('');
+    }
+
+    function renderAll() {
+      renderNav();
+      renderMonthSelector();
+      renderTab(activeTab);
+    }
+
+    function renderTab(id) {
+      if (id === 'overview') renderOverview();
+      if (id === 'networth') renderNetWorth();
+      if (id === 'cashflow') renderCashFlow();
+      if (id === 'fire') renderFIRE();
+      if (id === 'goals') renderGoals();
+      if (id === 'settings') renderSettings();
+    }
+
+    function renderActiveTabCharts() {
+      if (activeTab === 'overview') renderOverviewCharts();
+      if (activeTab === 'networth') renderNetWorthCharts();
+    }
+
+    function getChartTheme() {
+      const isDark = document.documentElement.classList.contains('dark');
+      return {
+        text: isDark ? '#94a3b8' : '#64748b',
+        grid: isDark ? 'rgba(148,163,184,0.12)' : 'rgba(100,116,139,0.12)'
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // TAB 1: OVERVIEW & HISTORY
+    // -------------------------------------------------------------------------
+    function renderOverview() {
+      const months = getSortedMonths();
+      const idx = months.indexOf(appData.activeMonth);
+      const curr = calcSnapshotMetrics(getActiveSnap());
+      const prev = idx > 0 ? calcSnapshotMetrics(appData.snapshots[months[idx - 1]]) : null;
+      const fire = calcFireMetrics();
+      const firePct = fire.regularFire > 0 ? (curr.netWorth / fire.regularFire) * 100 : 0;
+
+      const deltaBadge = (val, prevVal) => {
+        if (prevVal === null || prevVal === undefined) return '';
+        const diff = val - prevVal;
+        const pct = prevVal !== 0 ? (diff / Math.abs(prevVal)) * 100 : 0;
+        const up = diff >= 0;
+        return `<span class="inline-flex items-center gap-0.5 text-[11px] font-semibold px-1.5 py-0.5 rounded-full ${
+          up ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300' : 'bg-rose-100 dark:bg-rose-900/40 text-rose-700 dark:text-rose-300'
+        }">${up ? '▲' : '▼'} ${Math.abs(pct).toFixed(1)}%</span>`;
+      };
+
+      const el = document.getElementById('tab-overview');
+      el.innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight">Executive Overview</h2>
+            <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">Snapshot for <strong>${fmtMonthLabel(appData.activeMonth)}</strong> • ${months.length} month${months.length > 1 ? 's' : ''} tracked</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="compactNumbers = !compactNumbers; renderAll();" class="btn-secondary text-xs py-1.5">
+              ${compactNumbers ? 'Show Exact ₹' : 'Show Cr / L'}
+            </button>
+          </div>
+        </div>
+
+        <!-- KPI Grid -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div class="card p-4 sm:p-5 bg-gradient-to-br from-indigo-600 to-violet-700 text-white border-0">
+            <div class="text-xs font-medium text-indigo-100 mb-1">Total Net Worth</div>
+            <div class="text-xl sm:text-2xl font-extrabold tracking-tight">${fmtINR(curr.netWorth)}</div>
+            <div class="mt-2 flex items-center gap-2 text-[11px] text-indigo-100">
+              ${prev ? `<span>${curr.netWorth - prev.netWorth >= 0 ? '+' : ''}${fmtINR(curr.netWorth - prev.netWorth)} MoM</span>` : '<span>Baseline month</span>'}
+            </div>
+          </div>
+
+          <div class="card p-4 sm:p-5">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Liquid Assets</span>
+              ${deltaBadge(curr.liquidAssets, prev?.liquidAssets)}
+            </div>
+            <div class="text-xl sm:text-2xl font-extrabold text-emerald-600 dark:text-emerald-400">${fmtINR(curr.liquidAssets)}</div>
+            <div class="mt-1.5 text-[11px] text-slate-500">Illiquid: ${fmtINR(curr.illiquidAssets)}</div>
+          </div>
+
+          <div class="card p-4 sm:p-5">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Monthly Surplus</span>
+              ${deltaBadge(curr.surplus, prev?.surplus)}
+            </div>
+            <div class="text-xl sm:text-2xl font-extrabold text-indigo-600 dark:text-indigo-400">${fmtINR(curr.surplus)}</div>
+            <div class="mt-1.5 text-[11px] text-slate-500">Savings Rate: <strong>${fmtPct(curr.savingsRate)}</strong></div>
+          </div>
+
+          <div class="card p-4 sm:p-5">
+            <div class="text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Regular FIRE Progress</div>
+            <div class="text-xl sm:text-2xl font-extrabold text-amber-600 dark:text-amber-400">${firePct.toFixed(1)}%</div>
+            <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full mt-2 overflow-hidden">
+              <div class="h-full bg-amber-500 rounded-full" style="width:${Math.min(100, firePct)}%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Historical Charts -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
+          <div class="card p-4 sm:p-5">
+            <h3 class="text-sm font-bold mb-3">Net Worth Trend</h3>
+            <div class="h-60 sm:h-64 relative"><canvas id="chartNetWorthTrend"></canvas></div>
+          </div>
+          <div class="card p-4 sm:p-5">
+            <h3 class="text-sm font-bold mb-3">Monthly Cash Flow (Inflow vs Outflow vs Surplus)</h3>
+            <div class="h-60 sm:h-64 relative"><canvas id="chartCashFlowTrend"></canvas></div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
+          <div class="card p-4 sm:p-5">
+            <h3 class="text-sm font-bold mb-3">Liquid vs Illiquid Assets Over Time</h3>
+            <div class="h-60 sm:h-64 relative"><canvas id="chartLiquidTrend"></canvas></div>
+          </div>
+          <div class="card p-4 sm:p-5">
+            <h3 class="text-sm font-bold mb-3">Asset Mix (${fmtMonthLabel(appData.activeMonth)})</h3>
+            <div class="h-60 sm:h-64 relative"><canvas id="chartOverviewMix"></canvas></div>
+          </div>
+        </div>
+
+        <!-- Historical Table -->
+        <div class="card overflow-hidden">
+          <div class="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+            <h3 class="text-sm font-bold">Monthly Snapshot History</h3>
+            <span class="text-xs text-slate-500">Click a row to load</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs sm:text-sm">
+              <thead class="bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 uppercase text-[10px] tracking-wider">
+                <tr>
+                  <th class="px-4 py-3">Month</th>
+                  <th class="px-4 py-3 text-right">Total Assets</th>
+                  <th class="px-4 py-3 text-right">Liabilities</th>
+                  <th class="px-4 py-3 text-right">Net Worth</th>
+                  <th class="px-4 py-3 text-right">Liquid</th>
+                  <th class="px-4 py-3 text-right">Surplus</th>
+                  <th class="px-4 py-3 text-center">Action</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                ${months.slice().reverse().map(m => {
+                  const mt = calcSnapshotMetrics(appData.snapshots[m]);
+                  const isAct = m === appData.activeMonth;
+                  return `
+                    <tr onclick="switchMonth('${m}')" class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition ${isAct ? 'bg-indigo-50/70 dark:bg-indigo-950/30 font-semibold' : ''}">
+                      <td class="px-4 py-3 whitespace-nowrap">${fmtMonthLabel(m)} ${isAct ? '<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-indigo-600 text-white">Active</span>' : ''}</td>
+                      <td class="px-4 py-3 text-right whitespace-nowrap">${fmtINR(mt.totalAssets)}</td>
+                      <td class="px-4 py-3 text-right whitespace-nowrap text-rose-600 dark:text-rose-400">${fmtINR(mt.liabilities)}</td>
+                      <td class="px-4 py-3 text-right whitespace-nowrap font-bold text-indigo-600 dark:text-indigo-400">${fmtINR(mt.netWorth)}</td>
+                      <td class="px-4 py-3 text-right whitespace-nowrap text-emerald-600 dark:text-emerald-400">${fmtINR(mt.liquidAssets)}</td>
+                      <td class="px-4 py-3 text-right whitespace-nowrap">${fmtINR(mt.surplus)}</td>
+                      <td class="px-4 py-3 text-center" onclick="event.stopPropagation()">
+                        <button onclick="deleteMonth('${m}')" class="text-slate-400 hover:text-rose-600 p-1" title="Delete month">🗑</button>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+      renderOverviewCharts();
+    }
+
+    function renderOverviewCharts() {
+      const months = getSortedMonths();
+      const labels = months.map(fmtMonthLabel);
+      const metrics = months.map(m => calcSnapshotMetrics(appData.snapshots[m]));
+      const theme = getChartTheme();
+
+      destroyChart('nwTrend');
+      charts.nwTrend = new Chart(document.getElementById('chartNetWorthTrend'), {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{
+            label: 'Net Worth (₹)',
+            data: metrics.map(m => m.netWorth),
+            borderColor: '#6366f1',
+            backgroundColor: 'rgba(99, 102, 241, 0.12)',
+            fill: true,
+            tension: 0.35,
+            pointRadius: 5,
+            pointBackgroundColor: '#6366f1'
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => fmtINR(c.raw, true) } } },
+          scales: {
+            x: { ticks: { color: theme.text }, grid: { display: false } },
+            y: { ticks: { color: theme.text, callback: v => fmtINR(v) }, grid: { color: theme.grid } }
+          }
+        }
+      });
+
+      destroyChart('cfTrend');
+      charts.cfTrend = new Chart(document.getElementById('chartCashFlowTrend'), {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            { label: 'Inflow', data: metrics.map(m => m.totalInflow), backgroundColor: '#10b981', borderRadius: 6 },
+            { label: 'Outflow', data: metrics.map(m => m.totalOutflow), backgroundColor: '#f43f5e', borderRadius: 6 },
+            { label: 'Surplus', data: metrics.map(m => m.surplus), backgroundColor: '#6366f1', borderRadius: 6 }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: theme.text, boxWidth: 12 } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmtINR(c.raw, true)}` } } },
+          scales: {
+            x: { ticks: { color: theme.text }, grid: { display: false } },
+            y: { ticks: { color: theme.text, callback: v => fmtINR(v) }, grid: { color: theme.grid } }
+          }
+        }
+      });
+
+      destroyChart('liqTrend');
+      charts.liqTrend = new Chart(document.getElementById('chartLiquidTrend'), {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            { label: 'Liquid', data: metrics.map(m => m.liquidAssets), backgroundColor: '#10b981', borderRadius: 4 },
+            { label: 'Illiquid', data: metrics.map(m => m.illiquidAssets), backgroundColor: '#64748b', borderRadius: 4 }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: theme.text, boxWidth: 12 } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmtINR(c.raw, true)}` } } },
+          scales: {
+            x: { stacked: true, ticks: { color: theme.text }, grid: { display: false } },
+            y: { stacked: true, ticks: { color: theme.text, callback: v => fmtINR(v) }, grid: { color: theme.grid } }
+          }
+        }
+      });
+
+      const curr = calcSnapshotMetrics(getActiveSnap());
+      destroyChart('ovMix');
+      charts.ovMix = new Chart(document.getElementById('chartOverviewMix'), {
+        type: 'doughnut',
+        data: {
+          labels: ASSET_KEYS.map(k => ASSET_LABELS[k]),
+          datasets: [{
+            data: ASSET_KEYS.map(k => curr.byClass[k]),
+            backgroundColor: ASSET_KEYS.map(k => ASSET_COLORS[k]),
+            borderWidth: 2,
+            borderColor: document.documentElement.classList.contains('dark') ? '#0f172a' : '#ffffff'
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          cutout: '62%',
+          plugins: {
+            legend: { position: 'right', labels: { color: theme.text, boxWidth: 12, font: { size: 11 } } },
+            tooltip: { callbacks: { label: c => `${c.label}: ${fmtINR(c.raw, true)} (${((c.raw / Math.max(1, curr.totalAssets)) * 100).toFixed(1)}%)` } }
+          }
+        }
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // TAB 2: NET WORTH & ASSETS
+    // -------------------------------------------------------------------------
+    function updateAssetVal(path, val) {
+      const snap = getActiveSnap();
+      const parts = path.split('.');
+      let obj = snap;
+      for (let i = 0; i < parts.length - 1; i++) obj = obj[parts[i]];
+      obj[parts[parts.length - 1]] = Math.max(0, safeNum(val));
+      saveData();
+      renderNetWorth();
+    }
+
+    function updateDebtRow(cat, idx, field, val) {
+      const row = getActiveSnap().assets.debt[cat][idx];
+      row[field] = field === 'value' ? Math.max(0, safeNum(val)) : val;
+      saveData();
+      if (field === 'value') renderNetWorth();
+    }
+
+    function addDebtRow(cat) {
+      getActiveSnap().assets.debt[cat].push({ name: 'New Account', value: 0 });
+      saveData();
+      renderNetWorth();
+    }
+
+    function removeDebtRow(cat, idx) {
+      getActiveSnap().assets.debt[cat].splice(idx, 1);
+      saveData();
+      renderNetWorth();
+    }
+
+    function renderNetWorth() {
+      const snap = getActiveSnap();
+      const m = calcSnapshotMetrics(snap);
+      const a = snap.assets;
+
+      // Compute Target Allocation weighted by active goals' shortfall/amount
+      const targetTotals = { domesticEquity: 0, usEquity: 0, debt: 0, gold: 0, crypto: 0, realEstate: 0 };
+      let totalGoalSip = 0;
+      (snap.goals || []).forEach(g => {
+        const gd = calcGoalDetails(g);
+        totalGoalSip += gd.sip;
+        ASSET_KEYS.forEach(k => targetTotals[k] += gd.sipAlloc[k]);
+      });
+
+      const debtSection = (cat, title) => `
+        <div class="mb-4 last:mb-0">
+          <div class="flex items-center justify-between mb-2">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">${title}</h4>
+            <button onclick="addDebtRow('${cat}')" class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">+ Add Row</button>
+          </div>
+          <div class="space-y-1.5">
+            ${a.debt[cat].map((row, idx) => `
+              <div class="flex items-center gap-2">
+                <input type="text" value="${row.name}" onchange="updateDebtRow('${cat}', ${idx}, 'name', this.value)" class="input-cell flex-1" />
+                <input type="number" value="${row.value}" onchange="updateDebtRow('${cat}', ${idx}, 'value', this.value)" class="input-cell w-32 text-right" />
+                <button onclick="removeDebtRow('${cat}', ${idx})" class="text-slate-400 hover:text-rose-500 px-1" title="Remove">✕</button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+
+      document.getElementById('tab-networth').innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight">Net Worth & Assets</h2>
+            <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">Detailed asset & liability balance sheet for <strong>${fmtMonthLabel(appData.activeMonth)}</strong></p>
+          </div>
+        </div>
+
+        <!-- Summary Strip -->
+        <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+          <div class="card p-4"><div class="text-[11px] text-slate-500">Total Assets</div><div class="text-lg font-extrabold">${fmtINR(m.totalAssets)}</div></div>
+          <div class="card p-4">
+            <div class="text-[11px] text-slate-500">Liabilities (Editable)</div>
+            <input type="number" value="${snap.liabilities}" onchange="updateAssetVal('liabilities', this.value)" class="input-cell mt-1 text-rose-600 dark:text-rose-400 font-bold" />
+          </div>
+          <div class="card p-4 bg-indigo-50/70 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-900">
+            <div class="text-[11px] text-indigo-600 dark:text-indigo-300 font-semibold">Total Net Worth</div>
+            <div class="text-lg font-extrabold text-indigo-700 dark:text-indigo-300">${fmtINR(m.netWorth)}</div>
+          </div>
+          <div class="card p-4"><div class="text-[11px] text-slate-500">Liquid Assets</div><div class="text-lg font-extrabold text-emerald-600 dark:text-emerald-400">${fmtINR(m.liquidAssets)}</div></div>
+          <div class="card p-4"><div class="text-[11px] text-slate-500">Illiquid Assets</div><div class="text-lg font-extrabold text-slate-600 dark:text-slate-300">${fmtINR(m.illiquidAssets)}</div></div>
+        </div>
+
+        <!-- Current vs Target Allocation Chart -->
+        <div class="card p-4 sm:p-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+            <h3 class="text-sm font-bold">Asset Allocation: Current % vs Goal-Driven Target %</h3>
+            <span class="text-[11px] text-slate-500">Target derived from your active Financial Goals SIP allocation</span>
+          </div>
+          <div class="h-64 relative"><canvas id="chartAllocCompare"></canvas></div>
+        </div>
+
+        <!-- Asset Editors Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
+          <!-- Domestic Equity -->
+          <div class="card p-4 sm:p-5">
+            <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-100 dark:border-slate-800">
+              <h3 class="text-sm font-bold">🇮🇳 Domestic Equity</h3>
+              <span class="text-sm font-extrabold text-indigo-600 dark:text-indigo-400">${fmtINR(m.totalDomesticEquity)}</span>
+            </div>
+            <div class="grid grid-cols-2 gap-4">
+              <div class="space-y-2">
+                <div class="text-[11px] font-bold uppercase text-slate-500">Direct Stocks</div>
+                <label class="block text-xs">Largecap<input type="number" value="${a.domesticEquity.stocks.largecap}" onchange="updateAssetVal('assets.domesticEquity.stocks.largecap', this.value)" class="input-cell mt-0.5 text-right"/></label>
+                <label class="block text-xs">Midcap<input type="number" value="${a.domesticEquity.stocks.midcap}" onchange="updateAssetVal('assets.domesticEquity.stocks.midcap', this.value)" class="input-cell mt-0.5 text-right"/></label>
+                <label class="block text-xs">Smallcap<input type="number" value="${a.domesticEquity.stocks.smallcap}" onchange="updateAssetVal('assets.domesticEquity.stocks.smallcap', this.value)" class="input-cell mt-0.5 text-right"/></label>
+              </div>
+              <div class="space-y-2">
+                <div class="text-[11px] font-bold uppercase text-slate-500">Mutual Funds</div>
+                <label class="block text-xs">Largecap<input type="number" value="${a.domesticEquity.mutualFunds.largecap}" onchange="updateAssetVal('assets.domesticEquity.mutualFunds.largecap', this.value)" class="input-cell mt-0.5 text-right"/></label>
+                <label class="block text-xs">Midcap<input type="number" value="${a.domesticEquity.mutualFunds.midcap}" onchange="updateAssetVal('assets.domesticEquity.mutualFunds.midcap', this.value)" class="input-cell mt-0.5 text-right"/></label>
+                <label class="block text-xs">Smallcap<input type="number" value="${a.domesticEquity.mutualFunds.smallcap}" onchange="updateAssetVal('assets.domesticEquity.mutualFunds.smallcap', this.value)" class="input-cell mt-0.5 text-right"/></label>
+                <label class="block text-xs">Cash / Arbitrage<input type="number" value="${a.domesticEquity.mutualFunds.cash}" onchange="updateAssetVal('assets.domesticEquity.mutualFunds.cash', this.value)" class="input-cell mt-0.5 text-right"/></label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Real Estate, US Equity, Gold, Crypto, Misc -->
+          <div class="space-y-4">
+            <div class="card p-4 sm:p-5">
+              <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-100 dark:border-slate-800">
+                <h3 class="text-sm font-bold">🏠 Real Estate & REITs</h3>
+                <span class="text-sm font-extrabold text-rose-600 dark:text-rose-400">${fmtINR(m.totalRealEstate)}</span>
+              </div>
+              <div class="grid grid-cols-3 gap-2">
+                <label class="block text-xs">Self Home<input type="number" value="${a.realEstate.home}" onchange="updateAssetVal('assets.realEstate.home', this.value)" class="input-cell mt-0.5 text-right"/></label>
+                <label class="block text-xs">Other RE<input type="number" value="${a.realEstate.otherRealEstate}" onchange="updateAssetVal('assets.realEstate.otherRealEstate', this.value)" class="input-cell mt-0.5 text-right"/></label>
+                <label class="block text-xs">REITs<input type="number" value="${a.realEstate.reits}" onchange="updateAssetVal('assets.realEstate.reits', this.value)" class="input-cell mt-0.5 text-right"/></label>
+              </div>
+            </div>
+
+            <div class="card p-4 sm:p-5">
+              <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-100 dark:border-slate-800">
+                <h3 class="text-sm font-bold">🇺🇸 US Equity</h3>
+                <span class="text-sm font-extrabold text-cyan-600 dark:text-cyan-400">${fmtINR(m.totalUsEquity)}</span>
+              </div>
+              <div class="grid grid-cols-3 gap-2">
+                <label class="block text-xs">S&P 500<input type="number" value="${a.usEquity.sp500}" onchange="updateAssetVal('assets.usEquity.sp500', this.value)" class="input-cell mt-0.5 text-right"/></label>
+                <label class="block text-xs">Other ETFs<input type="number" value="${a.usEquity.otherEtfs}" onchange="updateAssetVal('assets.usEquity.otherEtfs', this.value)" class="input-cell mt-0.5 text-right"/></label>
+                <label class="block text-xs">Mutual Funds<input type="number" value="${a.usEquity.mutualFunds}" onchange="updateAssetVal('assets.usEquity.mutualFunds', this.value)" class="input-cell mt-0.5 text-right"/></label>
+              </div>
+            </div>
+
+            <div class="card p-4 sm:p-5">
+              <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-100 dark:border-slate-800">
+                <h3 class="text-sm font-bold">🥇 Gold, Crypto & Misc</h3>
+                <span class="text-sm font-extrabold text-amber-600 dark:text-amber-400">${fmtINR(m.totalGold + m.totalCrypto + m.totalMisc)}</span>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                <label class="block text-xs">Jewellery<input type="number" value="${a.gold.jewellery}" onchange="updateAssetVal('assets.gold.jewellery', this.value)" class="input-cell mt-0.5 text-right"/></label>
+                <label class="block text-xs">SGB<input type="number" value="${a.gold.sgb}" onchange="updateAssetVal('assets.gold.sgb', this.value)" class="input-cell mt-0.5 text-right"/></label>
+                <label class="block text-xs">Gold ETF<input type="number" value="${a.gold.etf}" onchange="updateAssetVal('assets.gold.etf', this.value)" class="input-cell mt-0.5 text-right"/></label>
+                <label class="block text-xs">Crypto<input type="number" value="${a.crypto}" onchange="updateAssetVal('assets.crypto', this.value)" class="input-cell mt-0.5 text-right"/></label>
+                <label class="block text-xs">ULIPs / Misc<input type="number" value="${a.misc?.ulips || 0}" onchange="updateAssetVal('assets.misc.ulips', this.value)" class="input-cell mt-0.5 text-right"/></label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Debt Dynamic Rows -->
+          <div class="card p-4 sm:p-5 lg:col-span-2">
+            <div class="flex items-center justify-between mb-4 pb-2 border-b border-slate-100 dark:border-slate-800">
+              <h3 class="text-sm font-bold">🏦 Debt & Fixed Income</h3>
+              <span class="text-sm font-extrabold text-emerald-600 dark:text-emerald-400">${fmtINR(m.totalDebt)}</span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div>
+                ${debtSection('liquid', 'Cash & Liquid Funds')}
+                ${debtSection('fd', 'Fixed Deposits (FD)')}
+              </div>
+              <div>
+                ${debtSection('debtFunds', 'Debt Mutual Funds')}
+                ${debtSection('govt', 'Government (EPF / PPF / NPS / VPF / SSY / SCSS)')}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+      renderNetWorthCharts(targetTotals, totalGoalSip);
+    }
+
+    function renderNetWorthCharts(targetTotals, totalGoalSip) {
+      const m = calcSnapshotMetrics(getActiveSnap());
+      const theme = getChartTheme();
+      const canvas = document.getElementById('chartAllocCompare');
+      if (!canvas) return;
+      destroyChart('allocCompare');
+
+      if (!targetTotals) {
+        targetTotals = { domesticEquity: 0, usEquity: 0, debt: 0, gold: 0, crypto: 0, realEstate: 0 };
+        totalGoalSip = 0;
+        (getActiveSnap().goals || []).forEach(g => {
+          const gd = calcGoalDetails(g);
+          totalGoalSip += gd.sip;
+          ASSET_KEYS.forEach(k => targetTotals[k] += gd.sipAlloc[k]);
+        });
+      }
+
+      charts.allocCompare = new Chart(canvas, {
+        type: 'bar',
+        data: {
+          labels: ASSET_KEYS.map(k => ASSET_LABELS[k]),
+          datasets: [
+            {
+              label: 'Current % of Total Assets',
+              data: ASSET_KEYS.map(k => m.totalAssets > 0 ? (m.byClass[k] / m.totalAssets) * 100 : 0),
+              backgroundColor: '#6366f1',
+              borderRadius: 6
+            },
+            {
+              label: 'Target % (Goal SIP Mix)',
+              data: ASSET_KEYS.map(k => totalGoalSip > 0 ? (targetTotals[k] / totalGoalSip) * 100 : 0),
+              backgroundColor: '#10b981',
+              borderRadius: 6
+            }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: theme.text } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.raw.toFixed(1)}%` } } },
+          scales: {
+            x: { ticks: { color: theme.text }, grid: { display: false } },
+            y: { ticks: { color: theme.text, callback: v => `${v}%` }, grid: { color: theme.grid } }
+          }
+        }
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // TAB 3: CASH FLOWS
+    // -------------------------------------------------------------------------
+    function updateCashFlow(type, key, val) {
+      getActiveSnap().cashFlow[type][key] = Math.max(0, safeNum(val));
+      saveData();
+      renderCashFlow();
+    }
+
+    function renderCashFlow() {
+      const cf = getActiveSnap().cashFlow;
+      const m = calcSnapshotMetrics(getActiveSnap());
+
+      document.getElementById('tab-cashflow').innerHTML = `
+        <div>
+          <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight">Monthly Cash Flows</h2>
+          <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">Income, expenses & investing surplus for <strong>${fmtMonthLabel(appData.activeMonth)}</strong></p>
+        </div>
+
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="card p-4"><div class="text-xs text-slate-500">Total Inflow</div><div class="text-xl font-extrabold text-emerald-600 dark:text-emerald-400">${fmtINR(m.totalInflow, true)}</div></div>
+          <div class="card p-4"><div class="text-xs text-slate-500">Total Outflow</div><div class="text-xl font-extrabold text-rose-600 dark:text-rose-400">${fmtINR(m.totalOutflow, true)}</div></div>
+          <div class="card p-4 bg-indigo-50/70 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-900">
+            <div class="text-xs text-indigo-600 dark:text-indigo-300 font-semibold">Investing Surplus</div>
+            <div class="text-xl font-extrabold text-indigo-700 dark:text-indigo-300">${fmtINR(m.surplus, true)}</div>
+          </div>
+          <div class="card p-4"><div class="text-xs text-slate-500">Savings Rate (incl. EPF/Comp.)</div><div class="text-xl font-extrabold text-amber-600 dark:text-amber-400">${fmtPct(m.savingsRate)}</div></div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+          <div class="card p-5 space-y-3">
+            <h3 class="text-sm font-bold text-emerald-600 dark:text-emerald-400 pb-2 border-b border-slate-100 dark:border-slate-800">Monthly Inflows (₹)</h3>
+            ${[['salary','Post-Tax Salary'],['business','Business / Side Income'],['rental','Rental Income'],['others','Other Income']].map(([k, lbl]) => `
+              <label class="flex items-center justify-between gap-4 text-sm">
+                <span class="text-slate-600 dark:text-slate-300">${lbl}</span>
+                <input type="number" value="${cf.inflows[k]}" onchange="updateCashFlow('inflows','${k}', this.value)" class="input-cell w-36 text-right" />
+              </label>
+            `).join('')}
+          </div>
+
+          <div class="card p-5 space-y-3">
+            <h3 class="text-sm font-bold text-rose-600 dark:text-rose-400 pb-2 border-b border-slate-100 dark:border-slate-800">Monthly Outflows (₹)</h3>
+            ${[['expenses','Living Expenses'],['compulsoryInvestments','Compulsory Investments (EPF/PPF)'],['emis','Loan EMIs'],['insurance','Insurance Premiums'],['others','Other Outflows']].map(([k, lbl]) => `
+              <label class="flex items-center justify-between gap-4 text-sm">
+                <span class="text-slate-600 dark:text-slate-300">${lbl}</span>
+                <input type="number" value="${cf.outflows[k]}" onchange="updateCashFlow('outflows','${k}', this.value)" class="input-cell w-36 text-right" />
+              </label>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // -------------------------------------------------------------------------
+    // TAB 4: FIRE CALCULATOR
+    // -------------------------------------------------------------------------
+    function updateFire(key, val, isPct = false) {
+      appData.fireConfig[key] = isPct ? safeNum(val) / 100 : safeNum(val);
+      saveData();
+      renderFIRE();
+    }
+
+    function renderFIRE() {
+      const fc = appData.fireConfig;
+      const f = calcFireMetrics();
+      const nw = calcSnapshotMetrics(getActiveSnap()).netWorth;
+
+      const card = (title, mult, target, color) => {
+        const pct = target > 0 ? (nw / target) * 100 : 0;
+        return `
+          <div class="card p-5 border-t-4 ${color}">
+            <div class="flex items-center justify-between mb-1">
+              <h4 class="text-sm font-bold">${title}</h4>
+              <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800">${mult}</span>
+            </div>
+            <div class="text-2xl font-extrabold mt-2">${fmtINR(target)}</div>
+            <div class="text-[11px] text-slate-500 mt-1">Exact: ${fmtINR(target, true)}</div>
+            <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full mt-3 overflow-hidden">
+              <div class="h-full bg-indigo-600 rounded-full" style="width:${Math.min(100, pct)}%"></div>
+            </div>
+            <div class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 mt-1">${pct.toFixed(1)}% achieved</div>
+          </div>
+        `;
+      };
+
+      document.getElementById('tab-fire').innerHTML = `
+        <div>
+          <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight">FIRE Number Calculator</h2>
+          <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">Financial Independence, Retire Early targets adjusted for inflation</p>
+        </div>
+
+        <div class="card p-5 grid grid-cols-2 sm:grid-cols-5 gap-4">
+          <label class="block text-xs font-semibold text-slate-500">Monthly Expenses (Today ₹)
+            <input type="number" value="${fc.desiredMonthlyExpenses}" onchange="updateFire('desiredMonthlyExpenses', this.value)" class="input-cell mt-1 text-right" />
+          </label>
+          <label class="block text-xs font-semibold text-slate-500">Current Age
+            <input type="number" value="${fc.currentAge}" onchange="updateFire('currentAge', this.value)" class="input-cell mt-1 text-right" />
+          </label>
+          <label class="block text-xs font-semibold text-slate-500">Retirement Age
+            <input type="number" value="${fc.retirementAge}" onchange="updateFire('retirementAge', this.value)" class="input-cell mt-1 text-right" />
+          </label>
+          <label class="block text-xs font-semibold text-slate-500">Inflation (%)
+            <input type="number" step="0.5" value="${(fc.inflation * 100).toFixed(1)}" onchange="updateFire('inflation', this.value, true)" class="input-cell mt-1 text-right" />
+          </label>
+          <label class="block text-xs font-semibold text-slate-500">Coast FIRE Age
+            <input type="number" value="${fc.coastFireAge}" onchange="updateFire('coastFireAge', this.value)" class="input-cell mt-1 text-right" />
+          </label>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
+          <div class="card p-4"><div class="text-xs text-slate-500">Yearly Expenses (Today)</div><div class="text-lg font-extrabold">${fmtINR(f.expYearlyToday, true)}</div></div>
+          <div class="card p-4"><div class="text-xs text-slate-500">Yearly Expenses @ Age ${fc.retirementAge} (${f.yrsToRetire} yrs)</div><div class="text-lg font-extrabold text-amber-600 dark:text-amber-400">${fmtINR(f.expYearlyAtRetire, true)}</div></div>
+          <div class="card p-4"><div class="text-xs text-slate-500">Long-Term Effective Return</div><div class="text-lg font-extrabold text-emerald-600 dark:text-emerald-400">${fmtPct(f.ltReturn, 2)}</div></div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          ${card('Lean FIRE', '20x Expenses', f.leanFire, 'border-emerald-500')}
+          ${card('Regular FIRE', '25x Expenses', f.regularFire, 'border-indigo-500')}
+          ${card('FAT FIRE', '50x Expenses', f.fatFire, 'border-violet-500')}
+          ${card(`Coast FIRE (Age ${fc.coastFireAge})`, `${f.yrsFromCoastToRetire} yrs growth`, f.coastFire, 'border-amber-500')}
+        </div>
+      `;
+    }
+
+    // -------------------------------------------------------------------------
+    // TAB 5: FINANCIAL GOALS
+    // -------------------------------------------------------------------------
+    function updateGoal(idx, field, val, isPct = false) {
+      const g = getActiveSnap().goals[idx];
+      if (field === 'name') g.name = val;
+      else g[field] = isPct ? safeNum(val) / 100 : safeNum(val);
+      saveData();
+      renderGoals();
+    }
+
+    function addGoal() {
+      const goals = getActiveSnap().goals;
+      goals.push({
+        id: 'g' + Date.now(),
+        priority: goals.length + 1,
+        name: 'New Goal',
+        years: 5,
+        amountToday: 500000,
+        existing: 0,
+        inflation: 0.06
+      });
+      saveData();
+      renderGoals();
+    }
+
+    function deleteGoal(idx) {
+      getActiveSnap().goals.splice(idx, 1);
+      saveData();
+      renderGoals();
+    }
+
+    function renderGoals() {
+      const goals = getActiveSnap().goals || [];
+      let totalSip = 0;
+      const classTotals = { domesticEquity: 0, usEquity: 0, debt: 0, gold: 0, crypto: 0, realEstate: 0 };
+
+      const rowsHtml = goals.map((g, idx) => {
+        const d = calcGoalDetails(g);
+        totalSip += d.sip;
+        ASSET_KEYS.forEach(k => classTotals[k] += d.sipAlloc[k]);
+        const badgeCls = d.term === 'shortTerm'
+          ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300'
+          : d.term === 'mediumTerm'
+            ? 'bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300'
+            : 'bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300';
+        return `
+          <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+            <td class="px-2 py-2"><input type="number" value="${g.priority}" onchange="updateGoal(${idx},'priority',this.value)" class="input-cell w-12 text-center py-1"/></td>
+            <td class="px-2 py-2"><input type="text" value="${g.name}" onchange="updateGoal(${idx},'name',this.value)" class="input-cell min-w-[140px] py-1"/></td>
+            <td class="px-2 py-2"><input type="number" step="0.5" value="${g.years}" onchange="updateGoal(${idx},'years',this.value)" class="input-cell w-16 text-right py-1"/></td>
+            <td class="px-2 py-2 whitespace-nowrap"><span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${badgeCls}">${d.termLabel}</span></td>
+            <td class="px-2 py-2"><input type="number" value="${g.amountToday}" onchange="updateGoal(${idx},'amountToday',this.value)" class="input-cell w-28 text-right py-1"/></td>
+            <td class="px-2 py-2"><input type="number" value="${g.existing}" onchange="updateGoal(${idx},'existing',this.value)" class="input-cell w-28 text-right py-1"/></td>
+            <td class="px-2 py-2"><input type="number" step="0.5" value="${(g.inflation*100).toFixed(1)}" onchange="updateGoal(${idx},'inflation',this.value,true)" class="input-cell w-16 text-right py-1"/></td>
+            <td class="px-2 py-2 text-right font-semibold whitespace-nowrap">${fmtINR(d.fvNeeded)}</td>
+            <td class="px-2 py-2 text-right font-extrabold text-indigo-600 dark:text-indigo-400 whitespace-nowrap">${fmtINR(d.sip, true)}</td>
+            <td class="px-2 py-2 text-center"><button onclick="deleteGoal(${idx})" class="text-slate-400 hover:text-rose-500">✕</button></td>
+          </tr>
+        `;
+      }).join('');
+
+      document.getElementById('tab-goals').innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight">Financial Goals & SIP Planner</h2>
+            <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">Auto-computes inflation-adjusted future value, required monthly SIP & asset allocation</p>
+          </div>
+          <button onclick="addGoal()" class="btn-primary">+ Add Goal</button>
+        </div>
+
+        <div class="card overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50 dark:bg-slate-800/60 text-slate-500 uppercase text-[10px] tracking-wider">
+                <tr>
+                  <th class="px-2 py-3">#</th>
+                  <th class="px-2 py-3">Goal Name</th>
+                  <th class="px-2 py-3 text-right">Yrs</th>
+                  <th class="px-2 py-3">Type</th>
+                  <th class="px-2 py-3 text-right">Cost Today ₹</th>
+                  <th class="px-2 py-3 text-right">Existing ₹</th>
+                  <th class="px-2 py-3 text-right">Inf %</th>
+                  <th class="px-2 py-3 text-right">Future Value</th>
+                  <th class="px-2 py-3 text-right">Monthly SIP</th>
+                  <th class="px-2 py-3"></th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 dark:divide-slate-800">${rowsHtml}</tbody>
+              <tfoot class="bg-indigo-50/70 dark:bg-indigo-950/30 font-extrabold">
+                <tr>
+                  <td colspan="8" class="px-3 py-3 text-right text-xs uppercase tracking-wider">Total Monthly SIP Required</td>
+                  <td class="px-2 py-3 text-right text-sm text-indigo-700 dark:text-indigo-300">${fmtINR(totalSip, true)}</td>
+                  <td></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+
+        <div class="card p-5">
+          <h3 class="text-sm font-bold mb-3">Automatic Monthly SIP Allocation by Asset Class</h3>
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            ${ASSET_KEYS.map(k => `
+              <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700">
+                <div class="text-[11px] font-semibold text-slate-500">${ASSET_LABELS[k]}</div>
+                <div class="text-base font-extrabold mt-0.5" style="color:${ASSET_COLORS[k]}">${fmtINR(classTotals[k], true)}</div>
+                <div class="text-[10px] text-slate-400">${totalSip > 0 ? ((classTotals[k]/totalSip)*100).toFixed(1) : '0.0'}% of SIP</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // -------------------------------------------------------------------------
+    // TAB 6: ASSUMPTIONS & GITHUB JSON SYNC
+    // -------------------------------------------------------------------------
+    function updateReturn(key, val) {
+      appData.assumptions.returns[key] = safeNum(val) / 100;
+      saveData();
+      renderSettings();
+    }
+
+    function updateAlloc(term, key, val) {
+      appData.assumptions.allocation[term][key] = safeNum(val) / 100;
+      saveData();
+      renderSettings();
+    }
+
+    function renderSettings() {
+      const r = appData.assumptions.returns;
+      const al = appData.assumptions.allocation;
+      const terms = [
+        ['shortTerm', 'Short Term (< 3 yrs)'],
+        ['mediumTerm', 'Medium Term (3–5 yrs)'],
+        ['longTerm', 'Long Term (6+ yrs)']
+      ];
+
+      document.getElementById('tab-settings').innerHTML = `
+        <div>
+          <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight">Assumptions & Cross-Device Data Sync</h2>
+          <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">Configure expected returns, target asset mix, and manage your <code>financial_data.json</code> file</p>
+        </div>
+
+        <!-- JSON Sync Card -->
+        <div class="card p-5 border-l-4 border-indigo-600">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h3 class="text-base font-bold">GitHub Pages JSON Sync Manager</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-2xl">
+                Keep all your monthly history in a single <code>financial_data.json</code> file inside the same GitHub repository as this app. On startup, the app automatically fetches <code>./financial_data.json</code> so your iPhone, iPad, and laptop always load the latest committed snapshot.
+              </p>
+            </div>
+            <div class="flex flex-wrap gap-2 shrink-0">
+              <button onclick="exportJSON()" class="btn-primary">⬇ Export JSON</button>
+              <button onclick="triggerImportJSON()" class="btn-secondary">⬆ Import JSON</button>
+              <button onclick="copyJSONToClipboard()" class="btn-secondary">📋 Copy JSON</button>
+            </div>
+          </div>
+          <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+            <span>Last Updated: <strong>${appData.lastUpdated}</strong> • Saved Months: <strong>${getSortedMonths().length}</strong></span>
+            <div class="flex items-center gap-4">
+              <button onclick="openConfirmModal('Reset to Default Sample Data?', 'This will overwrite your local browser storage with the initial sample workbook data.', () => { appData = JSON.parse(JSON.stringify(DEFAULT_DATA)); saveData(); renderAll(); showToast('Reset to sample data'); })" class="text-slate-600 dark:text-slate-400 font-semibold hover:underline">Reset to Sample Data</button>
+              <button onclick="openClearDataModal()" class="text-rose-600 dark:text-rose-400 font-bold hover:underline flex items-center gap-1">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                Clear All Data
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Returns & Asset Mix Matrix -->
+        <div class="card overflow-hidden">
+          <div class="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800">
+            <h3 class="text-sm font-bold">Expected Returns & Asset Allocation Matrix (%)</h3>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50 dark:bg-slate-800/60 text-slate-500 uppercase text-[10px] tracking-wider">
+                <tr>
+                  <th class="px-4 py-3">Horizon / Row</th>
+                  ${ASSET_KEYS.map(k => `<th class="px-3 py-3 text-right">${ASSET_LABELS[k]}</th>`).join('')}
+                  <th class="px-4 py-3 text-right">Sum / Eff. Return</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                <tr class="bg-indigo-50/40 dark:bg-indigo-950/20 font-semibold">
+                  <td class="px-4 py-3">Expected Return (%)</td>
+                  ${ASSET_KEYS.map(k => `<td class="px-3 py-2 text-right"><input type="number" step="0.5" value="${(r[k]*100).toFixed(1)}" onchange="updateReturn('${k}', this.value)" class="input-cell w-20 text-right py-1"/></td>`).join('')}
+                  <td class="px-4 py-3 text-right text-slate-400">—</td>
+                </tr>
+                ${terms.map(([tKey, tLabel]) => {
+                  const sum = ASSET_KEYS.reduce((s, k) => s + safeNum(al[tKey][k]), 0);
+                  const eff = calcEffectiveReturn(tKey);
+                  return `
+                    <tr>
+                      <td class="px-4 py-3 font-semibold">${tLabel}</td>
+                      ${ASSET_KEYS.map(k => `<td class="px-3 py-2 text-right"><input type="number" step="5" value="${(al[tKey][k]*100).toFixed(0)}" onchange="updateAlloc('${tKey}','${k}', this.value)" class="input-cell w-20 text-right py-1"/></td>`).join('')}
+                      <td class="px-4 py-3 text-right whitespace-nowrap">
+                        <span class="font-bold ${Math.abs(sum - 1) > 0.001 ? 'text-rose-500' : 'text-emerald-600 dark:text-emerald-400'}">${(sum*100).toFixed(0)}%</span>
+                        <span class="text-slate-400 mx-1">|</span>
+                        <span class="font-extrabold text-indigo-600 dark:text-indigo-400">${fmtPct(eff, 2)}</span>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    // Boot
+    window.addEventListener('DOMContentLoaded', initApp);
+  </script>
+</body>
+</html>
