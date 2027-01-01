@@ -422,18 +422,29 @@
 
     function calcSnapshotMetrics(snap) {
       const a = snap.assets;
+      const sumArr = (arr) => (arr || []).reduce((s, x) => s + safeNum(x.value), 0);
+
       const realEstateHome = safeNum(a.realEstate.home);
       const realEstateOther = safeNum(a.realEstate.otherRealEstate);
       const reits = safeNum(a.realEstate.reits);
       const totalRealEstate = realEstateHome + realEstateOther + reits;
 
-      const stocksTotal = safeNum(a.domesticEquity.stocks.largecap) + safeNum(a.domesticEquity.stocks.midcap) + safeNum(a.domesticEquity.stocks.smallcap);
-      const mfTotal = safeNum(a.domesticEquity.mutualFunds.largecap) + safeNum(a.domesticEquity.mutualFunds.midcap) + safeNum(a.domesticEquity.mutualFunds.smallcap) + safeNum(a.domesticEquity.mutualFunds.cash);
+      let stocksTotal = 0;
+      let mfTotal = 0;
+      if (Array.isArray(a.domesticEquity.stockHoldings)) {
+        stocksTotal = sumArr(a.domesticEquity.stockHoldings);
+      } else if (a.domesticEquity.stocks) {
+        stocksTotal = safeNum(a.domesticEquity.stocks.largecap) + safeNum(a.domesticEquity.stocks.midcap) + safeNum(a.domesticEquity.stocks.smallcap);
+      }
+      if (Array.isArray(a.domesticEquity.mfHoldings)) {
+        mfTotal = sumArr(a.domesticEquity.mfHoldings);
+      } else if (a.domesticEquity.mutualFunds) {
+        mfTotal = safeNum(a.domesticEquity.mutualFunds.largecap) + safeNum(a.domesticEquity.mutualFunds.midcap) + safeNum(a.domesticEquity.mutualFunds.smallcap) + safeNum(a.domesticEquity.mutualFunds.cash);
+      }
       const totalDomesticEquity = stocksTotal + mfTotal;
 
       const totalUsEquity = safeNum(a.usEquity.sp500) + safeNum(a.usEquity.otherEtfs) + safeNum(a.usEquity.mutualFunds);
 
-      const sumArr = (arr) => (arr || []).reduce((s, x) => s + safeNum(x.value), 0);
       const debtLiquid = sumArr(a.debt.liquid);
       const debtFD = sumArr(a.debt.fd);
       const debtFunds = sumArr(a.debt.debtFunds);
@@ -1086,6 +1097,33 @@
     // -------------------------------------------------------------------------
     // TAB 2: NET WORTH & ASSETS
     // -------------------------------------------------------------------------
+    function ensureDynamicAssetArrays(snap) {
+      if (!snap.assets.domesticEquity) snap.assets.domesticEquity = {};
+      const de = snap.assets.domesticEquity;
+      if (!Array.isArray(de.stockHoldings)) {
+        const s = de.stocks || {};
+        de.stockHoldings = [];
+        if (safeNum(s.largecap) > 0) de.stockHoldings.push({ name: 'Largecap Stocks', category: 'Largecap', value: safeNum(s.largecap) });
+        if (safeNum(s.midcap) > 0) de.stockHoldings.push({ name: 'Midcap Stocks', category: 'Midcap', value: safeNum(s.midcap) });
+        if (safeNum(s.smallcap) > 0) de.stockHoldings.push({ name: 'Smallcap Stocks', category: 'Smallcap', value: safeNum(s.smallcap) });
+      }
+      if (!Array.isArray(de.mfHoldings)) {
+        const mf = de.mutualFunds || {};
+        de.mfHoldings = [];
+        if (safeNum(mf.largecap) > 0) de.mfHoldings.push({ name: 'Largecap Mutual Funds', category: 'Largecap', value: safeNum(mf.largecap) });
+        if (safeNum(mf.midcap) > 0) de.mfHoldings.push({ name: 'Midcap Mutual Funds', category: 'Midcap', value: safeNum(mf.midcap) });
+        if (safeNum(mf.smallcap) > 0) de.mfHoldings.push({ name: 'Smallcap Mutual Funds', category: 'Smallcap', value: safeNum(mf.smallcap) });
+        if (safeNum(mf.cash) > 0) de.mfHoldings.push({ name: 'Cash / Arbitrage', category: 'Cash / Arbitrage', value: safeNum(mf.cash) });
+      }
+      if (!Array.isArray(de.sipAllocator)) {
+        de.sipAllocator = [];
+      }
+      if (!snap.assets.debt) snap.assets.debt = { liquid: [], fd: [], debtFunds: [], govt: [] };
+      ['liquid', 'fd', 'debtFunds', 'govt'].forEach(k => {
+        if (!Array.isArray(snap.assets.debt[k])) snap.assets.debt[k] = [];
+      });
+    }
+
     function updateAssetVal(path, val) {
       const snap = getActiveSnap();
       const parts = path.split('.');
@@ -1096,27 +1134,72 @@
       renderNetWorth();
     }
 
-    function updateDebtRow(cat, idx, field, val) {
-      const row = getActiveSnap().assets.debt[cat][idx];
+    function updateEquityRow(listKey, idx, field, val) {
+      const snap = getActiveSnap();
+      ensureDynamicAssetArrays(snap);
+      const row = snap.assets.domesticEquity[listKey][idx];
+      if (!row) return;
       row[field] = field === 'value' ? Math.max(0, safeNum(val)) : val;
       saveData();
       if (field === 'value') renderNetWorth();
     }
 
-    function addDebtRow(cat) {
-      getActiveSnap().assets.debt[cat].push({ name: 'New Account', value: 0 });
+    function addEquityRow(listKey) {
+      const snap = getActiveSnap();
+      ensureDynamicAssetArrays(snap);
+      if (!Array.isArray(snap.assets.domesticEquity[listKey])) {
+        snap.assets.domesticEquity[listKey] = [];
+      }
+      if (listKey === 'stockHoldings') {
+        snap.assets.domesticEquity[listKey].push({ name: 'New Stock', category: 'Largecap', value: 0 });
+      } else if (listKey === 'mfHoldings') {
+        snap.assets.domesticEquity[listKey].push({ name: 'New Mutual Fund', largecapPct: 0, midcapPct: 0, smallcapPct: 0, cashPct: 0, value: 0 });
+      } else if (listKey === 'sipAllocator') {
+        snap.assets.domesticEquity[listKey].push({ name: 'New SIP Fund', largecapPct: 0, midcapPct: 0, smallcapPct: 0, cashPct: 0, value: 0 });
+      } else {
+        snap.assets.domesticEquity[listKey].push({ name: 'New Item', value: 0 });
+      }
+      saveData();
+      renderNetWorth();
+    }
+
+    function removeEquityRow(listKey, idx) {
+      const snap = getActiveSnap();
+      ensureDynamicAssetArrays(snap);
+      snap.assets.domesticEquity[listKey].splice(idx, 1);
+      saveData();
+      renderNetWorth();
+    }
+
+    function updateDebtRow(cat, idx, field, val) {
+      const snap = getActiveSnap();
+      ensureDynamicAssetArrays(snap);
+      const row = snap.assets.debt[cat][idx];
+      if (!row) return;
+      row[field] = field === 'value' ? Math.max(0, safeNum(val)) : val;
+      saveData();
+      if (field === 'value') renderNetWorth();
+    }
+
+    function addDebtRow(cat, defaultName = 'New Account') {
+      const snap = getActiveSnap();
+      ensureDynamicAssetArrays(snap);
+      snap.assets.debt[cat].push({ name: defaultName, value: 0 });
       saveData();
       renderNetWorth();
     }
 
     function removeDebtRow(cat, idx) {
-      getActiveSnap().assets.debt[cat].splice(idx, 1);
+      const snap = getActiveSnap();
+      ensureDynamicAssetArrays(snap);
+      snap.assets.debt[cat].splice(idx, 1);
       saveData();
       renderNetWorth();
     }
 
     function renderNetWorth() {
       const snap = getActiveSnap();
+      ensureDynamicAssetArrays(snap);
       const m = calcSnapshotMetrics(snap);
       const a = snap.assets;
 
@@ -1129,23 +1212,53 @@
         ASSET_KEYS.forEach(k => targetTotals[k] += gd.sipAlloc[k]);
       });
 
-      const debtSection = (cat, title) => `
-        <div class="mb-4 last:mb-0">
-          <div class="flex items-center justify-between mb-2">
-            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">${title}</h4>
-            <button onclick="addDebtRow('${cat}')" class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">+ Add Row</button>
+      const equityCategories = ['Largecap', 'Midcap', 'Smallcap', 'Flexicap', 'Index / ETF', 'ELSS', 'Cash / Arbitrage', 'Other'];
+      const equitySection = (listKey, title) => {
+        const rows = a.domesticEquity[listKey] || [];
+        return `
+          <div class="mb-5 last:mb-0">
+            <div class="flex items-center justify-between mb-2">
+              <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">${title}</h4>
+              <button onclick="addEquityRow('${listKey}')" class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">+ Add ${listKey === 'stockHoldings' ? 'Stock' : 'Fund'}</button>
+            </div>
+            <div class="space-y-2">
+              ${rows.length === 0 ? `<div class="text-xs text-slate-400 italic py-1">No entries yet. Click "+ Add" above to add one.</div>` : ''}
+              ${rows.map((row, idx) => `
+                <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                  <input type="text" value="${row.name}" placeholder="Name" onchange="updateEquityRow('${listKey}', ${idx}, 'name', this.value)" class="input-cell flex-1 min-w-[130px]" />
+                  <select onchange="updateEquityRow('${listKey}', ${idx}, 'category', this.value)" class="input-cell w-32 sm:w-36 text-xs">
+                    ${equityCategories.map(c => `<option value="${c}" ${row.category === c ? 'selected' : ''}>${c}</option>`).join('')}
+                  </select>
+                  <input type="number" value="${row.value}" placeholder="₹ Value" onchange="updateEquityRow('${listKey}', ${idx}, 'value', this.value)" class="input-cell w-28 sm:w-32 text-right" />
+                  <button onclick="removeEquityRow('${listKey}', ${idx})" class="text-slate-400 hover:text-rose-500 px-1" title="Remove">✕</button>
+                </div>
+              `).join('')}
+            </div>
           </div>
-          <div class="space-y-1.5">
-            ${a.debt[cat].map((row, idx) => `
-              <div class="flex items-center gap-2">
-                <input type="text" value="${row.name}" onchange="updateDebtRow('${cat}', ${idx}, 'name', this.value)" class="input-cell flex-1" />
-                <input type="number" value="${row.value}" onchange="updateDebtRow('${cat}', ${idx}, 'value', this.value)" class="input-cell w-32 text-right" />
-                <button onclick="removeDebtRow('${cat}', ${idx})" class="text-slate-400 hover:text-rose-500 px-1" title="Remove">✕</button>
-              </div>
-            `).join('')}
+        `;
+      };
+
+      const debtSection = (cat, title, placeholder) => {
+        const rows = a.debt[cat] || [];
+        return `
+          <div class="mb-5 last:mb-0">
+            <div class="flex items-center justify-between mb-2">
+              <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">${title}</h4>
+              <button onclick="addDebtRow('${cat}', '${placeholder}')" class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">+ Add Row</button>
+            </div>
+            <div class="space-y-2">
+              ${rows.length === 0 ? `<div class="text-xs text-slate-400 italic py-1">No entries yet. Click "+ Add Row" to add one.</div>` : ''}
+              ${rows.map((row, idx) => `
+                <div class="flex items-center gap-2">
+                  <input type="text" value="${row.name}" placeholder="${placeholder}" onchange="updateDebtRow('${cat}', ${idx}, 'name', this.value)" class="input-cell flex-1" />
+                  <input type="number" value="${row.value}" placeholder="₹ Value" onchange="updateDebtRow('${cat}', ${idx}, 'value', this.value)" class="input-cell w-32 text-right" />
+                  <button onclick="removeDebtRow('${cat}', ${idx})" class="text-slate-400 hover:text-rose-500 px-1" title="Remove">✕</button>
+                </div>
+              `).join('')}
+            </div>
           </div>
-        </div>
-      `;
+        `;
+      };
 
       document.getElementById('tab-networth').innerHTML = `
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -1181,84 +1294,289 @@
 
         <!-- Asset Editors Grid -->
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
-          <!-- Domestic Equity -->
-          <div class="card p-4 sm:p-5">
-            <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-100 dark:border-slate-800">
-              <h3 class="text-sm font-bold">🇮🇳 Domestic Equity</h3>
-              <span class="text-sm font-extrabold text-indigo-600 dark:text-indigo-400">${fmtINR(m.totalDomesticEquity)}</span>
+          <!-- Domestic Equity (Dynamic Rows with Category Dropdown) -->
+          <div class="card p-4 sm:p-5 lg:col-span-2">
+            <div class="flex items-center justify-between mb-4 pb-2 border-b border-slate-100 dark:border-slate-800">
+              <div>
+                <h3 class="text-sm font-bold">🇮🇳 Domestic Equity (Stocks, Mutual Funds & SIP Allocator)</h3>
+                <p class="text-[11px] text-slate-500">Stocks: ${fmtINR(m.stocksTotal)} • Mutual Funds: ${fmtINR(m.mfTotal)}</p>
+              </div>
+              <span class="text-base font-extrabold text-indigo-600 dark:text-indigo-400">${fmtINR(m.totalDomesticEquity)}</span>
             </div>
-            <div class="grid grid-cols-2 gap-4">
-              <div class="space-y-2">
-                <div class="text-[11px] font-bold uppercase text-slate-500">Direct Stocks</div>
-                <label class="block text-xs">Largecap<input type="number" value="${a.domesticEquity.stocks.largecap}" onchange="updateAssetVal('assets.domesticEquity.stocks.largecap', this.value)" class="input-cell mt-0.5 text-right"/></label>
-                <label class="block text-xs">Midcap<input type="number" value="${a.domesticEquity.stocks.midcap}" onchange="updateAssetVal('assets.domesticEquity.stocks.midcap', this.value)" class="input-cell mt-0.5 text-right"/></label>
-                <label class="block text-xs">Smallcap<input type="number" value="${a.domesticEquity.stocks.smallcap}" onchange="updateAssetVal('assets.domesticEquity.stocks.smallcap', this.value)" class="input-cell mt-0.5 text-right"/></label>
+
+            <!-- 1. Stocks Table -->
+            <div class="mb-6">
+              <div class="flex items-center justify-between mb-2">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Stocks</h4>
+                <button onclick="addEquityRow('stockHoldings')" class="btn-secondary text-[11px] py-1 px-2.5">+ Add Stock</button>
               </div>
-              <div class="space-y-2">
-                <div class="text-[11px] font-bold uppercase text-slate-500">Mutual Funds</div>
-                <label class="block text-xs">Largecap<input type="number" value="${a.domesticEquity.mutualFunds.largecap}" onchange="updateAssetVal('assets.domesticEquity.mutualFunds.largecap', this.value)" class="input-cell mt-0.5 text-right"/></label>
-                <label class="block text-xs">Midcap<input type="number" value="${a.domesticEquity.mutualFunds.midcap}" onchange="updateAssetVal('assets.domesticEquity.mutualFunds.midcap', this.value)" class="input-cell mt-0.5 text-right"/></label>
-                <label class="block text-xs">Smallcap<input type="number" value="${a.domesticEquity.mutualFunds.smallcap}" onchange="updateAssetVal('assets.domesticEquity.mutualFunds.smallcap', this.value)" class="input-cell mt-0.5 text-right"/></label>
-                <label class="block text-xs">Cash / Arbitrage<input type="number" value="${a.domesticEquity.mutualFunds.cash}" onchange="updateAssetVal('assets.domesticEquity.mutualFunds.cash', this.value)" class="input-cell mt-0.5 text-right"/></label>
+              <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+                <table class="w-full text-left text-xs">
+                  <thead class="bg-slate-900 text-white">
+                    <tr>
+                      <th class="px-3 py-2 font-semibold">Stocks</th>
+                      <th class="px-3 py-2 font-semibold">Category</th>
+                      <th class="px-3 py-2 font-semibold text-right">Current Value (INR)</th>
+                      <th class="px-2 py-2 w-8"></th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-200 dark:divide-slate-700 bg-white dark:bg-slate-900">
+                    ${(a.domesticEquity.stockHoldings || []).length === 0 ? `<tr><td colspan="4" class="px-3 py-3 text-slate-400 italic text-center">No stocks added yet.</td></tr>` : ''}
+                    ${(a.domesticEquity.stockHoldings || []).map((row, idx) => `
+                      <tr>
+                        <td class="px-2 py-1.5"><input type="text" value="${row.name}" placeholder="e.g. ITC, Reliance" onchange="updateEquityRow('stockHoldings', ${idx}, 'name', this.value)" class="input-cell py-1" /></td>
+                        <td class="px-2 py-1.5">
+                          <select onchange="updateEquityRow('stockHoldings', ${idx}, 'category', this.value)" class="input-cell py-1 text-xs">
+                            ${equityCategories.map(c => `<option value="${c}" ${row.category === c ? 'selected' : ''}>${c}</option>`).join('')}
+                          </select>
+                        </td>
+                        <td class="px-2 py-1.5"><input type="number" value="${row.value}" onchange="updateEquityRow('stockHoldings', ${idx}, 'value', this.value)" class="input-cell py-1 text-right" /></td>
+                        <td class="px-2 py-1.5 text-center"><button onclick="removeEquityRow('stockHoldings', ${idx})" class="text-slate-400 hover:text-rose-500">✕</button></td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
               </div>
+            </div>
+
+            <!-- 2. Mutual Funds / ETF / Smallcase Table -->
+            <div class="mb-6">
+              <div class="flex items-center justify-between mb-2">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Mutual Fund / ETF / Smallcase</h4>
+                <button onclick="addEquityRow('mfHoldings')" class="btn-secondary text-[11px] py-1 px-2.5">+ Add Fund</button>
+              </div>
+              <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+                <table class="w-full text-left text-xs">
+                  <thead class="bg-slate-900 text-white">
+                    <tr>
+                      <th class="px-3 py-2 font-semibold">Mutual fund / ETF / Smallcase</th>
+                      <th class="px-2 py-2 font-semibold text-right">Largecap %</th>
+                      <th class="px-2 py-2 font-semibold text-right">Midcap %</th>
+                      <th class="px-2 py-2 font-semibold text-right">Smallcap %</th>
+                      <th class="px-2 py-2 font-semibold text-right">Cash %</th>
+                      <th class="px-3 py-2 font-semibold text-right">Current Value (INR)</th>
+                      <th class="px-2 py-2 w-8"></th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-200 dark:divide-slate-700 bg-white dark:bg-slate-900">
+                    ${(a.domesticEquity.mfHoldings || []).length === 0 ? `<tr><td colspan="7" class="px-3 py-3 text-slate-400 italic text-center">No mutual funds added yet.</td></tr>` : ''}
+                    ${(a.domesticEquity.mfHoldings || []).map((row, idx) => `
+                      <tr>
+                        <td class="px-2 py-1.5"><input type="text" value="${row.name}" placeholder="Fund Name" onchange="updateEquityRow('mfHoldings', ${idx}, 'name', this.value)" class="input-cell py-1 min-w-[150px]" /></td>
+                        <td class="px-1.5 py-1.5"><input type="number" step="0.1" value="${row.largecapPct ?? 0}" onchange="updateEquityRow('mfHoldings', ${idx}, 'largecapPct', this.value)" class="input-cell py-1 w-16 text-right" /></td>
+                        <td class="px-1.5 py-1.5"><input type="number" step="0.1" value="${row.midcapPct ?? 0}" onchange="updateEquityRow('mfHoldings', ${idx}, 'midcapPct', this.value)" class="input-cell py-1 w-16 text-right" /></td>
+                        <td class="px-1.5 py-1.5"><input type="number" step="0.1" value="${row.smallcapPct ?? 0}" onchange="updateEquityRow('mfHoldings', ${idx}, 'smallcapPct', this.value)" class="input-cell py-1 w-16 text-right" /></td>
+                        <td class="px-1.5 py-1.5"><input type="number" step="0.1" value="${row.cashPct ?? 0}" onchange="updateEquityRow('mfHoldings', ${idx}, 'cashPct', this.value)" class="input-cell py-1 w-16 text-right" /></td>
+                        <td class="px-2 py-1.5"><input type="number" value="${row.value}" onchange="updateEquityRow('mfHoldings', ${idx}, 'value', this.value)" class="input-cell py-1 w-28 text-right" /></td>
+                        <td class="px-2 py-1.5 text-center"><button onclick="removeEquityRow('mfHoldings', ${idx})" class="text-slate-400 hover:text-rose-500">✕</button></td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- 3. SIP Allocator Table -->
+            ${(() => {
+              const sipRows = a.domesticEquity.sipAllocator || [];
+              const totalSipAmt = sipRows.reduce((s, r) => s + safeNum(r.value), 0);
+              const wLarge = totalSipAmt > 0 ? sipRows.reduce((s, r) => s + safeNum(r.value) * (safeNum(r.largecapPct) / 100), 0) / totalSipAmt * 100 : 0;
+              const wMid   = totalSipAmt > 0 ? sipRows.reduce((s, r) => s + safeNum(r.value) * (safeNum(r.midcapPct) / 100), 0) / totalSipAmt * 100 : 0;
+              const wSmall = totalSipAmt > 0 ? sipRows.reduce((s, r) => s + safeNum(r.value) * (safeNum(r.smallcapPct) / 100), 0) / totalSipAmt * 100 : 0;
+              const wCash  = totalSipAmt > 0 ? sipRows.reduce((s, r) => s + safeNum(r.value) * (safeNum(r.cashPct) / 100), 0) / totalSipAmt * 100 : 0;
+              const maxSip = Math.round(targetTotals.domesticEquity || 0);
+              return `
+                <div>
+                  <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <div class="flex items-center gap-3">
+                      <h4 class="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">SIP Allocator</h4>
+                      <span class="text-[11px] font-semibold px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300">
+                        Max (Goals Equity SIP): ${fmtINR(maxSip, true)}
+                      </span>
+                    </div>
+                    <button onclick="addEquityRow('sipAllocator')" class="btn-secondary text-[11px] py-1 px-2.5">+ Add SIP</button>
+                  </div>
+                  <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+                    <table class="w-full text-left text-xs">
+                      <thead class="bg-slate-900 text-white">
+                        <tr class="bg-indigo-50 dark:bg-indigo-950/50 text-slate-900 dark:text-slate-100 border-b border-slate-200 dark:border-slate-700">
+                          <th class="px-3 py-1.5 font-bold">Weighted Mix</th>
+                          <th class="px-2 py-1.5 text-right font-bold">${wLarge.toFixed(0)}%</th>
+                          <th class="px-2 py-1.5 text-right font-bold">${wMid.toFixed(0)}%</th>
+                          <th class="px-2 py-1.5 text-right font-bold">${wSmall.toFixed(0)}%</th>
+                          <th class="px-2 py-1.5 text-right font-bold">${wCash.toFixed(0)}%</th>
+                          <th class="px-3 py-1.5 text-right font-extrabold ${totalSipAmt > maxSip && maxSip > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}">${fmtINR(totalSipAmt, true)}</th>
+                          <th></th>
+                        </tr>
+                        <tr>
+                          <th class="px-3 py-2 font-semibold">Mutual fund / ETF / Smallcase</th>
+                          <th class="px-2 py-2 font-semibold text-right">Largecap %</th>
+                          <th class="px-2 py-2 font-semibold text-right">Midcap %</th>
+                          <th class="px-2 py-2 font-semibold text-right">Smallcap %</th>
+                          <th class="px-2 py-2 font-semibold text-right">Cash %</th>
+                          <th class="px-3 py-2 font-semibold text-right">SIP (INR)</th>
+                          <th class="px-2 py-2 w-8"></th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-slate-200 dark:divide-slate-700 bg-white dark:bg-slate-900">
+                        ${sipRows.length === 0 ? `<tr><td colspan="7" class="px-3 py-3 text-slate-400 italic text-center">No SIP allocations added yet.</td></tr>` : ''}
+                        ${sipRows.map((row, idx) => `
+                          <tr>
+                            <td class="px-2 py-1.5"><input type="text" value="${row.name}" placeholder="Fund Name" onchange="updateEquityRow('sipAllocator', ${idx}, 'name', this.value)" class="input-cell py-1 min-w-[150px]" /></td>
+                            <td class="px-1.5 py-1.5"><input type="number" step="0.1" value="${row.largecapPct ?? 0}" onchange="updateEquityRow('sipAllocator', ${idx}, 'largecapPct', this.value)" class="input-cell py-1 w-16 text-right" /></td>
+                            <td class="px-1.5 py-1.5"><input type="number" step="0.1" value="${row.midcapPct ?? 0}" onchange="updateEquityRow('sipAllocator', ${idx}, 'midcapPct', this.value)" class="input-cell py-1 w-16 text-right" /></td>
+                            <td class="px-1.5 py-1.5"><input type="number" step="0.1" value="${row.smallcapPct ?? 0}" onchange="updateEquityRow('sipAllocator', ${idx}, 'smallcapPct', this.value)" class="input-cell py-1 w-16 text-right" /></td>
+                            <td class="px-1.5 py-1.5"><input type="number" step="0.1" value="${row.cashPct ?? 0}" onchange="updateEquityRow('sipAllocator', ${idx}, 'cashPct', this.value)" class="input-cell py-1 w-16 text-right" /></td>
+                            <td class="px-2 py-1.5"><input type="number" value="${row.value}" onchange="updateEquityRow('sipAllocator', ${idx}, 'value', this.value)" class="input-cell py-1 w-28 text-right" /></td>
+                            <td class="px-2 py-1.5 text-center"><button onclick="removeEquityRow('sipAllocator', ${idx})" class="text-slate-400 hover:text-rose-500">✕</button></td>
+                          </tr>
+                        `).join('')}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              `;
+            })()}
+          </div>
+          <!-- Debt 4-Column Excel Layout -->
+          <div class="card p-4 sm:p-5 lg:col-span-2">
+            <div class="flex items-center justify-between mb-4 pb-2 border-b border-slate-100 dark:border-slate-800">
+              <div>
+                <h3 class="text-sm font-bold">🏦 Debt & Fixed Income</h3>
+                <p class="text-[11px] text-slate-500">Liquid: ${fmtINR(m.debtLiquid)} • FD: ${fmtINR(m.debtFD)} • Debt Funds: ${fmtINR(m.debtFunds)} • Govt: ${fmtINR(m.debtGovt)}</p>
+              </div>
+              <span class="text-base font-extrabold text-emerald-600 dark:text-emerald-400">${fmtINR(m.totalDebt)}</span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+              ${[
+                ['liquid', 'Liquid', 'Particulars', m.debtLiquid, 'Cash / Liquid Fund'],
+                ['fd', 'Fixed Deposit', 'Bank name', m.debtFD, 'Bank FD'],
+                ['debtFunds', 'Debt funds', 'Name', m.debtFunds, 'Debt Fund'],
+                ['govt', 'Government investments', 'Name', m.debtGovt, 'EPF / PPF / NPS']
+              ].map(([cat, title, colLabel, subtotal, placeholder]) => `
+                <div class="flex flex-col rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden bg-white dark:bg-slate-900">
+                  <div class="px-3 py-2 bg-sky-50 dark:bg-sky-950/40 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+                    <span class="text-xs font-bold text-slate-800 dark:text-slate-100">${title}</span>
+                    <span class="text-xs font-extrabold text-orange-700 dark:text-orange-300 bg-orange-100/80 dark:bg-orange-900/30 px-2 py-0.5 rounded">${fmtINR(subtotal, true)}</span>
+                  </div>
+                  <div class="bg-slate-900 text-white px-2.5 py-1.5 text-[11px] font-semibold flex justify-between">
+                    <span>${colLabel}</span>
+                    <span>Current Value (INR)</span>
+                  </div>
+                  <div class="p-2 space-y-1.5 flex-1">
+                    ${(a.debt[cat] || []).length === 0 ? `<div class="text-[11px] text-slate-400 italic py-2 text-center">No rows</div>` : ''}
+                    ${(a.debt[cat] || []).map((row, idx) => `
+                      <div class="flex items-center gap-1">
+                        <input type="text" value="${row.name}" placeholder="${placeholder}" onchange="updateDebtRow('${cat}', ${idx}, 'name', this.value)" class="input-cell py-1 text-xs flex-1 min-w-0" />
+                        <input type="number" value="${row.value}" onchange="updateDebtRow('${cat}', ${idx}, 'value', this.value)" class="input-cell py-1 text-xs w-24 text-right" />
+                        <button onclick="removeDebtRow('${cat}', ${idx})" class="text-slate-400 hover:text-rose-500 px-0.5 text-xs">✕</button>
+                      </div>
+                    `).join('')}
+                  </div>
+                  <button onclick="addDebtRow('${cat}', '${placeholder}')" class="w-full py-1.5 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 bg-slate-50 dark:bg-slate-800/70 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 border-t border-slate-200 dark:border-slate-700 transition">
+                    + Add Row
+                  </button>
+                </div>
+              `).join('')}
             </div>
           </div>
 
           <!-- Real Estate, US Equity, Gold, Crypto, Misc -->
-          <div class="space-y-4">
-            <div class="card p-4 sm:p-5">
-              <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-100 dark:border-slate-800">
-                <h3 class="text-sm font-bold">🏠 Real Estate & REITs</h3>
-                <span class="text-sm font-extrabold text-rose-600 dark:text-rose-400">${fmtINR(m.totalRealEstate)}</span>
-              </div>
-              <div class="grid grid-cols-3 gap-2">
-                <label class="block text-xs">Self Home<input type="number" value="${a.realEstate.home}" onchange="updateAssetVal('assets.realEstate.home', this.value)" class="input-cell mt-0.5 text-right"/></label>
-                <label class="block text-xs">Other RE<input type="number" value="${a.realEstate.otherRealEstate}" onchange="updateAssetVal('assets.realEstate.otherRealEstate', this.value)" class="input-cell mt-0.5 text-right"/></label>
-                <label class="block text-xs">REITs<input type="number" value="${a.realEstate.reits}" onchange="updateAssetVal('assets.realEstate.reits', this.value)" class="input-cell mt-0.5 text-right"/></label>
-              </div>
-            </div>
-
-            <div class="card p-4 sm:p-5">
-              <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-100 dark:border-slate-800">
-                <h3 class="text-sm font-bold">🇺🇸 US Equity</h3>
-                <span class="text-sm font-extrabold text-cyan-600 dark:text-cyan-400">${fmtINR(m.totalUsEquity)}</span>
-              </div>
-              <div class="grid grid-cols-3 gap-2">
-                <label class="block text-xs">S&P 500<input type="number" value="${a.usEquity.sp500}" onchange="updateAssetVal('assets.usEquity.sp500', this.value)" class="input-cell mt-0.5 text-right"/></label>
-                <label class="block text-xs">Other ETFs<input type="number" value="${a.usEquity.otherEtfs}" onchange="updateAssetVal('assets.usEquity.otherEtfs', this.value)" class="input-cell mt-0.5 text-right"/></label>
-                <label class="block text-xs">Mutual Funds<input type="number" value="${a.usEquity.mutualFunds}" onchange="updateAssetVal('assets.usEquity.mutualFunds', this.value)" class="input-cell mt-0.5 text-right"/></label>
-              </div>
-            </div>
-
-            <div class="card p-4 sm:p-5">
-              <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-100 dark:border-slate-800">
-                <h3 class="text-sm font-bold">🥇 Gold, Crypto & Misc</h3>
-                <span class="text-sm font-extrabold text-amber-600 dark:text-amber-400">${fmtINR(m.totalGold + m.totalCrypto + m.totalMisc)}</span>
-              </div>
-              <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                <label class="block text-xs">Jewellery<input type="number" value="${a.gold.jewellery}" onchange="updateAssetVal('assets.gold.jewellery', this.value)" class="input-cell mt-0.5 text-right"/></label>
-                <label class="block text-xs">SGB<input type="number" value="${a.gold.sgb}" onchange="updateAssetVal('assets.gold.sgb', this.value)" class="input-cell mt-0.5 text-right"/></label>
-                <label class="block text-xs">Gold ETF<input type="number" value="${a.gold.etf}" onchange="updateAssetVal('assets.gold.etf', this.value)" class="input-cell mt-0.5 text-right"/></label>
-                <label class="block text-xs">Crypto<input type="number" value="${a.crypto}" onchange="updateAssetVal('assets.crypto', this.value)" class="input-cell mt-0.5 text-right"/></label>
-                <label class="block text-xs">ULIPs / Misc<input type="number" value="${a.misc?.ulips || 0}" onchange="updateAssetVal('assets.misc.ulips', this.value)" class="input-cell mt-0.5 text-right"/></label>
-              </div>
-            </div>
-          </div>
-
-          <!-- Debt Dynamic Rows -->
           <div class="card p-4 sm:p-5 lg:col-span-2">
-            <div class="flex items-center justify-between mb-4 pb-2 border-b border-slate-100 dark:border-slate-800">
-              <h3 class="text-sm font-bold">🏦 Debt & Fixed Income</h3>
-              <span class="text-sm font-extrabold text-emerald-600 dark:text-emerald-400">${fmtINR(m.totalDebt)}</span>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div>
-                ${debtSection('liquid', 'Cash & Liquid Funds')}
-                ${debtSection('fd', 'Fixed Deposits (FD)')}
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <!-- Real Estate & REITs Table -->
+              <div class="flex flex-col rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden bg-white dark:bg-slate-900">
+                <div class="px-3 py-2 bg-sky-50 dark:bg-sky-950/40 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+                  <span class="text-xs font-bold text-slate-800 dark:text-slate-100">🏠 Real Estate & REITs</span>
+                </div>
+                <div class="bg-slate-900 text-white px-3 py-1.5 text-[11px] font-semibold flex justify-between">
+                  <span>Particulars</span>
+                  <span>Value (INR)</span>
+                </div>
+                <div class="p-2.5 space-y-2 flex-1">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs text-slate-700 dark:text-slate-300">Home</span>
+                    <input type="number" value="${a.realEstate.home}" onchange="updateAssetVal('assets.realEstate.home', this.value)" class="input-cell py-1 text-xs w-32 text-right" />
+                  </div>
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs text-slate-700 dark:text-slate-300">Other real estate</span>
+                    <input type="number" value="${a.realEstate.otherRealEstate}" onchange="updateAssetVal('assets.realEstate.otherRealEstate', this.value)" class="input-cell py-1 text-xs w-32 text-right" />
+                  </div>
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs text-slate-700 dark:text-slate-300">REITs</span>
+                    <input type="number" value="${a.realEstate.reits}" onchange="updateAssetVal('assets.realEstate.reits', this.value)" class="input-cell py-1 text-xs w-32 text-right" />
+                  </div>
+                </div>
+                <div class="px-3 py-2 bg-orange-50 dark:bg-orange-900/25 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs font-extrabold">
+                  <span class="text-slate-800 dark:text-slate-100">Total</span>
+                  <span class="text-orange-700 dark:text-orange-300">${fmtINR(m.totalRealEstate, true)}</span>
+                </div>
               </div>
-              <div>
-                ${debtSection('debtFunds', 'Debt Mutual Funds')}
-                ${debtSection('govt', 'Government (EPF / PPF / NPS / VPF / SSY / SCSS)')}
+
+              <!-- US Equity Table -->
+              <div class="flex flex-col rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden bg-white dark:bg-slate-900">
+                <div class="px-3 py-2 bg-sky-50 dark:bg-sky-950/40 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+                  <span class="text-xs font-bold text-slate-800 dark:text-slate-100">🇺🇸 US Equity</span>
+                </div>
+                <div class="bg-slate-900 text-white px-3 py-1.5 text-[11px] font-semibold flex justify-between">
+                  <span>Particulars</span>
+                  <span>Value (INR)</span>
+                </div>
+                <div class="p-2.5 space-y-2 flex-1">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs text-slate-700 dark:text-slate-300">S&P500 ETF</span>
+                    <input type="number" value="${a.usEquity.sp500}" onchange="updateAssetVal('assets.usEquity.sp500', this.value)" class="input-cell py-1 text-xs w-32 text-right" />
+                  </div>
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs text-slate-700 dark:text-slate-300">Other ETFs</span>
+                    <input type="number" value="${a.usEquity.otherEtfs}" onchange="updateAssetVal('assets.usEquity.otherEtfs', this.value)" class="input-cell py-1 text-xs w-32 text-right" />
+                  </div>
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs text-slate-700 dark:text-slate-300">US Mutual funds</span>
+                    <input type="number" value="${a.usEquity.mutualFunds}" onchange="updateAssetVal('assets.usEquity.mutualFunds', this.value)" class="input-cell py-1 text-xs w-32 text-right" />
+                  </div>
+                </div>
+                <div class="px-3 py-2 bg-orange-50 dark:bg-orange-900/25 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs font-extrabold">
+                  <span class="text-slate-800 dark:text-slate-100">Total</span>
+                  <span class="text-orange-700 dark:text-orange-300">${fmtINR(m.totalUsEquity, true)}</span>
+                </div>
+              </div>
+
+              <!-- Gold, Crypto & Misc Table -->
+              <div class="flex flex-col rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden bg-white dark:bg-slate-900">
+                <div class="px-3 py-2 bg-sky-50 dark:bg-sky-950/40 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+                  <span class="text-xs font-bold text-slate-800 dark:text-slate-100">🥇 Gold, Crypto & Misc</span>
+                </div>
+                <div class="bg-slate-900 text-white px-3 py-1.5 text-[11px] font-semibold flex justify-between">
+                  <span>Particulars</span>
+                  <span>Value (INR)</span>
+                </div>
+                <div class="p-2.5 space-y-2 flex-1">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs text-slate-700 dark:text-slate-300">Jewellery</span>
+                    <input type="number" value="${a.gold.jewellery}" onchange="updateAssetVal('assets.gold.jewellery', this.value)" class="input-cell py-1 text-xs w-32 text-right" />
+                  </div>
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs text-slate-700 dark:text-slate-300">SGB</span>
+                    <input type="number" value="${a.gold.sgb}" onchange="updateAssetVal('assets.gold.sgb', this.value)" class="input-cell py-1 text-xs w-32 text-right" />
+                  </div>
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs text-slate-700 dark:text-slate-300">Gold ETF / Digital gold</span>
+                    <input type="number" value="${a.gold.etf}" onchange="updateAssetVal('assets.gold.etf', this.value)" class="input-cell py-1 text-xs w-32 text-right" />
+                  </div>
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs text-slate-700 dark:text-slate-300">Crypto</span>
+                    <input type="number" value="${a.crypto}" onchange="updateAssetVal('assets.crypto', this.value)" class="input-cell py-1 text-xs w-32 text-right" />
+                  </div>
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs text-slate-700 dark:text-slate-300">ULIPs / Misc</span>
+                    <input type="number" value="${a.misc?.ulips || 0}" onchange="updateAssetVal('assets.misc.ulips', this.value)" class="input-cell py-1 text-xs w-32 text-right" />
+                  </div>
+                </div>
+                <div class="px-3 py-2 bg-orange-50 dark:bg-orange-900/25 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs font-extrabold">
+                  <span class="text-slate-800 dark:text-slate-100">Total</span>
+                  <span class="text-orange-700 dark:text-orange-300">${fmtINR(m.totalGold + m.totalCrypto + m.totalMisc, true)}</span>
+                </div>
               </div>
             </div>
           </div>
@@ -1290,22 +1608,26 @@
           labels: ASSET_KEYS.map(k => ASSET_LABELS[k]),
           datasets: [
             {
-              label: 'Current % of Total Assets',
-              data: ASSET_KEYS.map(k => m.totalAssets > 0 ? (m.byClass[k] / m.totalAssets) * 100 : 0),
+              label: 'Current %',
+              data: ASSET_KEYS.map(k => m.totalAssets > 0 ? +((m.byClass[k] / m.totalAssets) * 100).toFixed(1) : 0),
               backgroundColor: '#6366f1',
               borderRadius: 6
             },
             {
-              label: 'Target % (Goal SIP Mix)',
-              data: ASSET_KEYS.map(k => totalGoalSip > 0 ? (targetTotals[k] / totalGoalSip) * 100 : 0),
+              label: 'Target % (from Goals)',
+              data: ASSET_KEYS.map(k => totalGoalSip > 0 ? +((targetTotals[k] / totalGoalSip) * 100).toFixed(1) : 0),
               backgroundColor: '#10b981',
               borderRadius: 6
             }
           ]
         },
         options: {
-          responsive: true, maintainAspectRatio: false,
-          plugins: { legend: { labels: { color: theme.text } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.raw.toFixed(1)}%` } } },
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { color: theme.text, boxWidth: 12 } },
+            tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.raw}%` } }
+          },
           scales: {
             x: { ticks: { color: theme.text }, grid: { display: false } },
             y: { ticks: { color: theme.text, callback: v => `${v}%` }, grid: { color: theme.grid } }
@@ -1317,8 +1639,10 @@
     // -------------------------------------------------------------------------
     // TAB 3: CASH FLOWS
     // -------------------------------------------------------------------------
-    function updateCashFlow(type, key, val) {
-      getActiveSnap().cashFlow[type][key] = Math.max(0, safeNum(val));
+    function updateCashFlow(section, key, val) {
+      const cf = getActiveSnap().cashFlow;
+      if (!cf[section]) cf[section] = {};
+      cf[section][key] = Math.max(0, safeNum(val));
       saveData();
       renderCashFlow();
     }
